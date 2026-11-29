@@ -85,6 +85,7 @@ resource "aws_lambda_function" "api" {
     variables = {
       TABLE_NAME        = aws_dynamodb_table.main.name
       SCAN_LIMIT_GLOBAL = tostring(var.scan_limit_global)
+      PAYMENTS_ENABLED  = tostring(var.payments_enabled)
       PHOTO_BUCKET      = aws_s3_bucket.photos.bucket
       PUBLIC_URL        = local.app_url
     }

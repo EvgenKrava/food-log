@@ -30,7 +30,7 @@ class FakeOff implements FoodFacts {
 const ALICE: AuthUser = { sub: '11111111-1111-1111-1111-111111111111', email: 'a@x.io', groups: ['foodlog-user'] };
 const BOB: AuthUser = { sub: '22222222-2222-2222-2222-222222222222', email: 'b@x.io', groups: ['foodlog-user'] };
 
-function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore) {
+function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore, paymentsEnabled = true) {
   const repo = new MemoryRepository();
   const off = new FakeOff();
   const labels = new FakeLabels();
@@ -48,6 +48,7 @@ function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore) {
     labels,
     plates,
     scanLimits: { perUser: 2, global: 3 },
+    paymentsEnabled,
     ...(photos ? { photos } : {}),
   });
   const call = async (method: string, path: string, body?: unknown) => {
@@ -647,5 +648,19 @@ describe('item photos', () => {
   it('answers 503 when photo storage is not configured', async () => {
     const t = setup();
     expect((await t.call('POST', '/photos/uploads')).status).toBe(503);
+  });
+});
+
+describe('payments paused', () => {
+  it('lifts the plan limits, keeps the abuse cap and offers no upgrade', async () => {
+    const { call } = setup(ALICE, undefined, false);
+    const me = (await call('GET', '/me')).body;
+    expect(me.paymentsEnabled).toBe(false);
+    expect(me.limits).toEqual({ labelScansPerDay: 30, historyDays: null });
+    for (let i = 0; i < 3; i++) expect((await call('POST', '/plate-scans', IMAGE)).status).toBe(200);
+    const r = await call('POST', '/plate-scans', IMAGE);
+    expect(r.status).toBe(429);
+    // The service-wide cap (3 in this setup) still holds.
+    expect(r.body.error.details.upgradeUrl).toBeUndefined();
   });
 });

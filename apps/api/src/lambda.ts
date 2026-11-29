@@ -31,6 +31,7 @@ const app = createApp({
   off: new HttpFoodFacts(),
   clock: () => new Date(),
   planLimits,
+  paymentsEnabled: process.env.PAYMENTS_ENABLED === 'true',
   ...(photoBucket && publicUrl ? { photos: new S3PhotoStore(photoBucket, publicUrl) } : {}),
   labels: new BedrockLabelReader(process.env.LABEL_MODEL || undefined),
   plates: new BedrockPlateReader(process.env.PLATE_MODEL || process.env.LABEL_MODEL || undefined),

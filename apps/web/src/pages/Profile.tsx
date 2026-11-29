@@ -170,17 +170,17 @@ export function ProfilePage({ me }: { me: Me }) {
           </label>
           <p className="ot-text">{email}</p>
           <div className={`ot-card ${me.plan === 'plus' ? 'ot-card--accent' : 'ot-card--flat'}`}>
-            <p className="ot-h3">{me.plan === 'plus' ? tr('План Plus') : tr('Безкоштовний план')}</p>
+            {me.paymentsEnabled && <p className="ot-h3">{me.plan === 'plus' ? tr('План Plus') : tr('Безкоштовний план')}</p>}
             <p className="ot-text">
               {me.limits.labelScansPerDay === null
                 ? tr('Скани етикеток без обмежень')
-                : tr('{n} сканів етикеток на день', { n: String(me.limits.labelScansPerDay) })}
+                : tr('До {n} ШІ-сканів на день', { n: String(me.limits.labelScansPerDay) })}
               {' · '}
               {me.limits.historyDays === null
                 ? tr('історія без обмежень')
                 : tr('історія за {n} днів', { n: String(me.limits.historyDays) })}
             </p>
-            {me.plan === 'free' && (
+            {me.plan === 'free' && me.paymentsEnabled && (
               <a className="ot-btn self-start" href={me.upgradeUrl}>{tr('Перейти на Plus')}</a>
             )}
           </div>

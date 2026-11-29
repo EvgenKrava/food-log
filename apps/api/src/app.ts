@@ -88,6 +88,8 @@ export type Deps = {
   /** Estimates the foods on a plate photo; shares the label scans' daily limits. */
   plates?: PlateReader;
   scanLimits?: ScanLimits;
+  /** false while payments are paused: no Free/Plus limits beyond an abuse cap, and no upgrade offers. Default true. */
+  paymentsEnabled?: boolean;
   /** Item photos; the photo endpoints answer UPSTREAM_UNAVAILABLE without it. */
   photos?: PhotoStore;
   /** Resolves the caller; production reads API Gateway JWT claims. */
@@ -216,7 +218,8 @@ export function createApp(deps: Deps) {
   const identify = deps.identify ?? ((c: Context) => claimsFrom(c.env?.event));
   const nowIso = () => clock().toISOString();
   const planLimits = deps.planLimits ?? (() => Promise.resolve(DEFAULT_PLAN_LIMITS));
-  const limitsOf = async (u: AuthUser) => limitsFor(u.groups, await planLimits());
+  const paymentsEnabled = deps.paymentsEnabled ?? true;
+  const limitsOf = async (u: AuthUser) => limitsFor(u.groups, await planLimits(), paymentsEnabled);
   /** Free history expires `historyDays` after the entry's own date; Plus history has no TTL. */
   const expiresFor = async (u: AuthUser, date: IsoDate): Promise<number | undefined> => {
     const { historyDays } = await limitsOf(u);
@@ -329,6 +332,7 @@ export function createApp(deps: Deps) {
       plan: limits.plan,
       limits: { labelScansPerDay: limits.labelScansPerDay, historyDays: limits.historyDays },
       upgradeUrl: UPGRADE_URL,
+      paymentsEnabled,
       email: u.email,
       hasAccess: u.groups.includes(ACCESS_GROUP) || u.groups.includes(ADMIN_GROUP),
       isAdmin: u.groups.includes(ADMIN_GROUP),
@@ -716,7 +720,7 @@ export function createApp(deps: Deps) {
       fail('QUOTA_EXCEEDED', 'daily scan limit reached', {
         plan,
         limit: labelScansPerDay,
-        ...(plan === 'free' ? { upgradeUrl: UPGRADE_URL } : {}),
+        ...(plan === 'free' && paymentsEnabled ? { upgradeUrl: UPGRADE_URL } : {}),
       });
     }
   }

@@ -28,8 +28,12 @@ export const DEFAULT_PLAN_LIMITS: PlanLimits = {
 
 export type FoodlogLimits = { plan: Plan; labelScansPerDay: number | null; historyDays: number | null };
 
-export function limitsFor(groups: readonly string[], limits: PlanLimits): FoodlogLimits {
+/** While payments are paused nobody can buy Plus, so every plan gets these: only an abuse cap on AI scans. */
+export const PAUSED_SCANS_PER_DAY = 30;
+
+export function limitsFor(groups: readonly string[], limits: PlanLimits, paymentsEnabled = true): FoodlogLimits {
   const plan: Plan = groups.includes(limits.plusGroup) ? 'plus' : 'free';
+  if (!paymentsEnabled) return { plan, labelScansPerDay: PAUSED_SCANS_PER_DAY, historyDays: null };
   const app = limits.apps.foodlog;
   return { plan, labelScansPerDay: app.labelScansPerDay[plan], historyDays: app.historyDays[plan] };
 }

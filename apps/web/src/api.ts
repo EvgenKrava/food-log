@@ -74,6 +74,8 @@ export type Me = {
   /** null = unlimited */
   limits: { labelScansPerDay: number | null; historyDays: number | null };
   upgradeUrl: string;
+  /** false while payments are paused: no Plus offers. */
+  paymentsEnabled: boolean;
 };
 
 export const api = {

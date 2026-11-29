@@ -30,3 +30,9 @@ variable "scan_limit_global" {
   type        = number
   default     = 300
 }
+
+variable "payments_enabled" {
+  description = "false while payments are paused: Free/Plus limits are not enforced (AI scans keep an abuse cap) and Plus is not offered."
+  type        = bool
+  default     = false
+}
