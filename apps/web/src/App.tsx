@@ -8,6 +8,7 @@ import { config } from './config';
 import { navigate, useLocation } from './router';
 import { TodayPage } from './pages/Today';
 import { AddPage } from './pages/Add';
+import { PlatePage } from './pages/Plate';
 import { ProductFormPage } from './pages/ProductForm';
 import { AdminPage } from './pages/Admin';
 import { CatalogPage } from './pages/Catalog';
@@ -91,6 +92,7 @@ export function App() {
 
   let page: React.ReactNode;
   if (path === '/add') page = <AddPage />;
+  else if (path === '/plate') page = <PlatePage />;
   else if (path === '/products/new') page = <ProductFormPage />;
   else if (path === '/catalog') page = <CatalogPage />;
   else if (path.startsWith('/dishes/')) page = <DishBuilderPage />;

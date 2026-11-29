@@ -4,8 +4,8 @@ import { cachedPlanLimits, DEFAULT_PLAN_LIMITS } from './plans.ts';
 import type { AuthUser } from './auth.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import { MemoryPhotoStore } from './memory-photos.ts';
-import type { FoodFacts, LabelImage, LabelReader, OffProduct } from './ports.ts';
-import type { LabelReading } from '@foodlog/contracts';
+import type { FoodFacts, LabelImage, LabelReader, OffProduct, PlateHints, PlateReader } from './ports.ts';
+import type { LabelReading, PlateReading } from '@foodlog/contracts';
 import { toReading } from './label-reader.ts';
 
 const BUCKWHEAT: OffProduct = {
@@ -34,6 +34,7 @@ function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore) {
   const repo = new MemoryRepository();
   const off = new FakeOff();
   const labels = new FakeLabels();
+  const plates = new FakePlates();
   let current = user;
   const app = createApp({
     repo,
@@ -45,6 +46,7 @@ function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore) {
     }),
     identify: () => current,
     labels,
+    plates,
     scanLimits: { perUser: 2, global: 3 },
     ...(photos ? { photos } : {}),
   });
@@ -57,7 +59,7 @@ function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore) {
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null };
   };
-  return { repo, off, labels, call, as: (u: AuthUser | null) => (current = u) };
+  return { repo, off, labels, plates, call, as: (u: AuthUser | null) => (current = u) };
 }
 
 class FakeLabels implements LabelReader {
@@ -79,6 +81,89 @@ class FakeLabels implements LabelReader {
 }
 
 const IMAGE = { image: 'A'.repeat(200), mediaType: 'image/jpeg' };
+
+class FakePlates implements PlateReader {
+  reading: PlateReading = {
+    isFood: true,
+    items: [
+      { name: 'Гречка', grams: 182, kcal: 110, protein: 4.2, fat: 1.1, carbs: 21.3 },
+      { name: 'Котлета', grams: 98, kcal: 220, protein: 15, fat: 15, carbs: 7 },
+    ],
+  };
+  seen: PlateHints[] = [];
+  async read(_image: LabelImage, hints: PlateHints) {
+    this.seen.push(hints);
+    return this.reading;
+  }
+}
+
+const BUCKWHEAT_100 = { kcal: 110, protein: 4.2, fat: 1.1, carbs: 21.3 };
+
+describe('plate photo', () => {
+  it('lists the foods it sees with rounded portions', async () => {
+    const { call, plates } = setup();
+    const r = await call('POST', '/plate-scans', { ...IMAGE, note: 'домашня', language: 'ru' });
+    expect(r.status).toBe(200);
+    expect(r.body.items).toEqual([
+      { name: 'Гречка', grams: 180, per100g: BUCKWHEAT_100 },
+      { name: 'Котлета', grams: 100, per100g: { kcal: 220, protein: 15, fat: 15, carbs: 7 } },
+    ]);
+    expect(plates.seen[0]).toEqual({ note: 'домашня', language: 'ru' });
+  });
+
+  it('answers 422 when there is no food on the photo', async () => {
+    const { call, plates } = setup();
+    plates.reading = { isFood: false, items: [] };
+    expect((await call('POST', '/plate-scans', IMAGE)).body.error.code).toBe('SCAN_UNREADABLE');
+  });
+
+  it('shares the daily limit with label scans', async () => {
+    const { call } = setup();
+    expect((await call('POST', '/scans', IMAGE)).status).toBe(200);
+    expect((await call('POST', '/plate-scans', IMAGE)).status).toBe(200);
+    expect((await call('POST', '/plate-scans', IMAGE)).status).toBe(429);
+  });
+
+  it('logs the checked foods and keeps them as private products', async () => {
+    const { call } = setup();
+    const items = [
+      { name: 'Гречка', grams: 180, per100g: BUCKWHEAT_100 },
+      { name: 'Котлета', grams: 100, per100g: { kcal: 220, protein: 15, fat: 15, carbs: 7 } },
+    ];
+    const r = await call('POST', '/diary/2026-11-18/plate', { meal: 'lunch', items });
+    expect(r.status).toBe(201);
+    expect(r.body.entries.map((e: { name: string; grams: number }) => [e.name, e.grams])).toEqual([
+      ['Гречка', 180],
+      ['Котлета', 100],
+    ]);
+    const day = (await call('GET', '/diary/2026-11-18')).body;
+    expect(day.byMeal.lunch.kcal).toBeCloseTo(198 + 220);
+    const mine = (await call('GET', '/me/items')).body.products;
+    expect(mine.map((p: { name: string; status: string }) => [p.name, p.status])).toEqual(
+      expect.arrayContaining([
+        ['Гречка', 'private'],
+        ['Котлета', 'private'],
+      ]),
+    );
+  });
+
+  it('reuses a private product of the same name with the new values', async () => {
+    const { call } = setup();
+    await call('POST', '/diary/2026-11-18/plate', { meal: 'lunch', items: [{ name: 'Гречка', grams: 180, per100g: BUCKWHEAT_100 }] });
+    const next = { kcal: 120, protein: 4, fat: 2, carbs: 22 };
+    const r = await call('POST', '/diary/2026-11-18/plate', { meal: 'dinner', items: [{ name: ' гречка ', grams: 150, per100g: next }] });
+    const mine = (await call('GET', '/me/items')).body.products;
+    expect(mine).toHaveLength(1);
+    expect(mine[0].per100g).toEqual(next);
+    expect(r.body.entries[0].item.id).toBe(mine[0].id);
+  });
+
+  it('rejects impossible values', async () => {
+    const { call } = setup();
+    const bad = { name: 'X', grams: 100, per100g: { kcal: 100, protein: 90, fat: 20, carbs: 0 } };
+    expect((await call('POST', '/diary/2026-11-18/plate', { meal: 'lunch', items: [bad] })).status).toBe(400);
+  });
+});
 
 describe('label scan', () => {
   it('returns a per-100 g draft from a per-serving label', async () => {

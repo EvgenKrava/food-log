@@ -3,6 +3,7 @@ import { handle } from 'hono/aws-lambda';
 import { createApp } from './app.ts';
 import { DynamoRepository } from './dynamo-repo.ts';
 import { BedrockLabelReader } from './label-reader.ts';
+import { BedrockPlateReader } from './plate-reader.ts';
 import { HttpFoodFacts } from './off.ts';
 import { cachedPlanLimits } from './plans.ts';
 import { S3PhotoStore } from './s3-photos.ts';
@@ -32,6 +33,7 @@ const app = createApp({
   planLimits,
   ...(photoBucket && publicUrl ? { photos: new S3PhotoStore(photoBucket, publicUrl) } : {}),
   labels: new BedrockLabelReader(process.env.LABEL_MODEL || undefined),
+  plates: new BedrockPlateReader(process.env.PLATE_MODEL || process.env.LABEL_MODEL || undefined),
   scanLimits: {
     perUser: 3,
     global: Number(process.env.SCAN_LIMIT_GLOBAL ?? 300),

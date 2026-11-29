@@ -1,7 +1,7 @@
 import { tr } from '../i18n';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CookingPot, PackagePlus, ScanBarcode, Search, Star } from 'lucide-react';
+import { ArrowLeft, Camera, CookingPot, PackagePlus, ScanBarcode, Search, Star } from 'lucide-react';
 import { MealSchema } from '@foodlog/contracts';
 import { ApiError, api } from '../api';
 import { ErrorNote, Header, MacroLine, Skeleton } from '../components';
@@ -45,6 +45,7 @@ export function AddPage() {
     [date, meal],
   );
   const back = () => navigate(date === localDate() ? '/' : `/?date=${date}`);
+  const plate = `/plate?date=${date}${meal ? `&meal=${meal}` : ''}`;
   const newProduct = `/products/new?date=${date}${meal ? `&meal=${meal}` : ''}${/^\d{8,14}$/.test(q) ? `&barcode=${q}` : `&name=${encodeURIComponent(q)}`}`;
 
   return (
@@ -60,6 +61,13 @@ export function AddPage() {
             <ScanBarcode className="ot-icon" />
           </button>
         </div>
+        <a className="ot-row fl-plate-entry" href={plate} onClick={(e) => { e.preventDefault(); navigate(plate); }}>
+          <span className="ot-row__icon"><Camera className="ot-icon" /></span>
+          <span className="ot-row__body">
+            <span className="ot-row__title">{tr('Сфотографувати страву')}</span>
+            <span className="ot-row__sub">{tr('ШІ розпізнає страви та вагу')}</span>
+          </span>
+        </a>
         <ErrorNote error={results.error ?? scanError} />
         {!q && <p className="ot-caption px-1">{tr('Нещодавні')}</p>}
         <div className="ot-list">

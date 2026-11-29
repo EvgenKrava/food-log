@@ -1,5 +1,7 @@
 import type {
   LabelReading,
+  PlateLanguage,
+  PlateReading,
   DiaryEntry,
   IsoDate,
   ModerationStatus,
@@ -98,6 +100,14 @@ export type LabelImage = { data: string; mediaType: 'image/jpeg' | 'image/webp' 
 export interface LabelReader {
   read(image: LabelImage): Promise<LabelReading>;
 }
+
+/** Names the foods on a plate or table photo and estimates each portion and its per-100 g values. */
+export interface PlateReader {
+  read(image: LabelImage, hints: PlateHints): Promise<PlateReading>;
+}
+
+/** The person's own note about the food, and the language the food names come back in. */
+export type PlateHints = { note?: string; language: PlateLanguage };
 
 /** A product as Open Food Facts describes it, already validated and converted to per 100 g. */
 export type OffProduct = {

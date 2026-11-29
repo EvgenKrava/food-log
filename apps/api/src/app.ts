@@ -19,6 +19,10 @@ import {
   RejectRequestSchema,
   type ModerationQueueItem,
   ScanImageRequestSchema,
+  LogPlateRequestSchema,
+  PlateScanRequestSchema,
+  type LogPlateResponse,
+  type PlateScanResponse,
   type ScanResponse,
   PutProfileRequestSchema,
   PutWeightRequestSchema,
@@ -50,6 +54,8 @@ import {
   initialModerationState,
   matchesAllPrefixes,
   normalizeLabel,
+  normalizePlate,
+  plateNameKey,
   normalizeBarcode,
   recentsWindow,
   scaleNutrients,
@@ -63,6 +69,7 @@ import type {
   FoodFacts,
   LabelReader,
   OffProduct,
+  PlateReader,
   PhotoStore,
   Repository,
   ScanLimits,
@@ -78,6 +85,8 @@ export type Deps = {
   planLimits?: () => Promise<PlanLimits>;
   /** Reads label photos; scanning answers UPSTREAM_UNAVAILABLE without it. */
   labels?: LabelReader;
+  /** Estimates the foods on a plate photo; shares the label scans' daily limits. */
+  plates?: PlateReader;
   scanLimits?: ScanLimits;
   /** Item photos; the photo endpoints answer UPSTREAM_UNAVAILABLE without it. */
   photos?: PhotoStore;
@@ -696,27 +705,94 @@ export function createApp(deps: Deps) {
     return c.body(null, 204);
   });
 
-  app.post('/scans', async (c) => {
-    const req = parse(ScanImageRequestSchema, await c.req.json().catch(() => null));
-    if (!deps.labels) return fail('UPSTREAM_UNAVAILABLE', 'label scanning is not configured');
-    const user = c.get('user');
+  /** Counts one AI photo read (label or plate) against the plan's and the service's daily limits. */
+  async function consumeScan(user: AuthUser): Promise<void> {
     const { plan, labelScansPerDay } = await limitsOf(user);
     const service = deps.scanLimits ?? DEFAULT_SCAN_LIMITS;
     // The plan sets the per-person limit; the service-wide cap still bounds the Bedrock bill.
     const limits = { perUser: labelScansPerDay ?? service.global, global: service.global };
     const twoDays = Math.floor(clock().getTime() / 1000) + 2 * 86_400;
     if (!(await repo.consumeScanQuota(user.sub, today(), limits, twoDays))) {
-      return fail('QUOTA_EXCEEDED', 'daily scan limit reached', {
+      fail('QUOTA_EXCEEDED', 'daily scan limit reached', {
         plan,
         limit: labelScansPerDay,
         ...(plan === 'free' ? { upgradeUrl: UPGRADE_URL } : {}),
       });
     }
+  }
+
+  app.post('/scans', async (c) => {
+    const req = parse(ScanImageRequestSchema, await c.req.json().catch(() => null));
+    if (!deps.labels) return fail('UPSTREAM_UNAVAILABLE', 'label scanning is not configured');
+    await consumeScan(c.get('user'));
     const reading = await deps.labels.read({ data: req.image, mediaType: req.mediaType });
     const result = normalizeLabel(reading, req.barcode);
     if (!result.ok) return fail('SCAN_UNREADABLE', 'could not read the label');
     const body: ScanResponse = { draft: result.draft, warnings: result.warnings };
     return c.json(body);
+  });
+
+  app.post('/plate-scans', async (c) => {
+    const req = parse(PlateScanRequestSchema, await c.req.json().catch(() => null));
+    if (!deps.plates) return fail('UPSTREAM_UNAVAILABLE', 'plate scanning is not configured');
+    await consumeScan(c.get('user'));
+    const reading = await deps.plates.read(
+      { data: req.image, mediaType: req.mediaType },
+      { language: req.language, ...(req.note ? { note: req.note } : {}) },
+    );
+    const result = normalizePlate(reading);
+    if (!result.ok) return fail('SCAN_UNREADABLE', 'no food recognized');
+    const body: PlateScanResponse = { items: result.items };
+    return c.json(body);
+  });
+
+  // Each checked food becomes a private product of the caller, so it shows up in recents and
+  // "My products" for next time. A private product of the same name is reused with the new values.
+  app.post('/diary/:date/plate', async (c) => {
+    const user = c.get('user');
+    const uid = user.sub;
+    const date = parse(IsoDateSchema, c.req.param('date'));
+    const req = parse(LogPlateRequestSchema, await c.req.json());
+    const own = new Map<string, StoredProduct>();
+    for (const p of await repo.listOwnProducts(uid)) {
+      if (p.status === 'private' && !p.barcode) own.set(plateNameKey(p.name), p);
+    }
+    const expiresAt = await expiresFor(user, date);
+    const entries: DiaryEntry[] = [];
+    for (const item of req.items) {
+      const now = nowIso();
+      const key = plateNameKey(item.name);
+      const existing = own.get(key);
+      const product: StoredProduct = existing
+        ? { ...existing, per100g: item.per100g, updatedAt: now }
+        : {
+            id: ulid(clock().getTime()),
+            name: item.name,
+            per100g: item.per100g,
+            source: 'user',
+            ownerId: uid,
+            status: 'private',
+            createdAt: now,
+            updatedAt: now,
+          };
+      await repo.putProduct(product);
+      own.set(key, product);
+      const entry: DiaryEntry = {
+        id: ulid(clock().getTime()),
+        date,
+        meal: req.meal,
+        item: { type: 'product', id: product.id },
+        name: product.name,
+        per100g: product.per100g,
+        grams: item.grams,
+        nutrients: scaleNutrients(product.per100g, item.grams),
+        createdAt: now,
+      };
+      await repo.putEntry(uid, entry, expiresAt);
+      entries.push(entry);
+    }
+    const body: LogPlateResponse = { entries };
+    return c.json(body, 201);
   });
 
   // ---- moderation: the author publishes, an admin approves, rejects or hides ----

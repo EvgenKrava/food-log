@@ -11,7 +11,7 @@ import type { LabelImage, LabelReader } from './ports.ts';
 export const DEFAULT_LABEL_MODEL = 'global.anthropic.claude-haiku-4-5-20251001-v1:0';
 
 // Haiku 4.5 rejects the effort field; the 5.x generation takes it.
-const takesEffort = (model: string) => /claude-[a-z]+-5/.test(model);
+export const takesEffort = (model: string) => /claude-[a-z]+-5/.test(model);
 
 // Structured outputs need every property present, so "not printed" is null here and becomes
 // undefined in the LabelReading the domain consumes.
@@ -38,8 +38,13 @@ Report exactly what is printed for one basis column; do not compute or convert a
 Use a dot as the decimal separator (8,5 on the label is 8.5). Use null for any value that is not printed or not legible.
 If the label shows both per 100 g and per serving, use per 100 g.`;
 
-type ParsedResponse<T> = { parsed_output: T | null; stop_reason: string | null };
-type ParseClient = { messages: { parse<T>(params: Record<string, unknown>): Promise<ParsedResponse<T>> } };
+export type ParsedResponse<T> = { parsed_output: T | null; stop_reason: string | null };
+export type ParseClient = { messages: { parse<T>(params: Record<string, unknown>): Promise<ParsedResponse<T>> } };
+
+// A null apiKey stops the SDK from picking up a bearer token from the environment, so the
+// request is SigV4-signed with the Lambda role. The option type only admits string | undefined.
+export const bedrockClient = (region = process.env.AWS_REGION ?? 'us-east-1'): ParseClient =>
+  new AnthropicBedrock({ awsRegion: region, apiKey: null as unknown as string }) as unknown as ParseClient;
 
 export class BedrockLabelReader implements LabelReader {
   private readonly client: ParseClient;
@@ -48,12 +53,7 @@ export class BedrockLabelReader implements LabelReader {
 
   constructor(model = DEFAULT_LABEL_MODEL, region = process.env.AWS_REGION ?? 'us-east-1') {
     this.model = model;
-    // A null apiKey stops the SDK from picking up a bearer token from the environment, so the
-    // request is SigV4-signed with the Lambda role. The option type only admits string | undefined.
-    this.client = new AnthropicBedrock({
-      awsRegion: region,
-      apiKey: null as unknown as string,
-    }) as unknown as ParseClient;
+    this.client = bedrockClient(region);
   }
 
   async read(image: LabelImage): Promise<LabelReading> {

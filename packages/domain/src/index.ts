@@ -9,3 +9,4 @@ export * from './dates.ts';
 export * from './recents.ts';
 export * from './meal.ts';
 export * from './search-text.ts';
+export * from './plate.ts';

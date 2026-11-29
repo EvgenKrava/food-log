@@ -13,3 +13,4 @@ export * from './uploads.ts';
 export * from './moderation.ts';
 export * from './me.ts';
 export * from './photos.ts';
+export * from './plate.ts';
