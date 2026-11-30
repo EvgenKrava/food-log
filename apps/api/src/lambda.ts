@@ -7,6 +7,7 @@ import { BedrockPlateReader } from './plate-reader.ts';
 import { HttpFoodFacts } from './off.ts';
 import { cachedPlanLimits } from './plans.ts';
 import { S3PhotoStore } from './s3-photos.ts';
+import { isServiceCall, runServiceCall } from './service-call.ts';
 
 const table = process.env.TABLE_NAME;
 if (!table) throw new Error('TABLE_NAME is not set');
@@ -41,4 +42,10 @@ const app = createApp({
   },
 });
 
-export const handler = handle(app);
+const http = handle(app);
+
+/** API Gateway requests, plus IAM-only service calls from other Only Tools apps (the Assistant). */
+export const handler = (event: unknown, context: unknown) =>
+  isServiceCall(event)
+    ? runServiceCall(app, event)
+    : http(event as Parameters<typeof http>[0], context as Parameters<typeof http>[1]);
