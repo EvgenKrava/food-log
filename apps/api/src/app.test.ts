@@ -652,6 +652,20 @@ describe('item photos', () => {
 });
 
 describe('payments paused', () => {
+  it('saves diary and weight rows that never expire', async () => {
+    const { call, repo } = setup(ALICE, undefined, false);
+    const entry = (
+      await call('POST', '/diary/2026-11-18/entries', {
+        meal: 'breakfast',
+        item: { type: 'product', id: `off-${BUCKWHEAT.barcode}` },
+        grams: 150,
+      })
+    ).body;
+    await call('PUT', '/weight/2026-11-18', { kg: 80 });
+    expect(repo.entries.get(`${ALICE.sub}#${entry.id}`)).toMatchObject({ expiresAt: undefined });
+    expect(repo.weights.get(`${ALICE.sub}#2026-11-18`)).toMatchObject({ expiresAt: undefined });
+  });
+
   it('lifts the plan limits, keeps the abuse cap and offers no upgrade', async () => {
     const { call } = setup(ALICE, undefined, false);
     const me = (await call('GET', '/me')).body;
