@@ -6,7 +6,7 @@ import { ErrorNote, Header, MacroLine, Skeleton, StatusChip, kcalText } from '..
 import { grams } from '../format';
 import { tr } from '../i18n';
 import { navigate, useLocation } from '../router';
-import { PhotoThumb } from '../ItemPhoto';
+import { ItemIcon } from '../ItemPhoto';
 
 export function CatalogPage() {
   const qc = useQueryClient();
@@ -22,7 +22,7 @@ export function CatalogPage() {
   });
   // What the author can do from each status (see the moderation rules in @foodlog/domain).
   const shareAction = (kind: CatalogKind, item: { id: string; status: ModerationStatus; rejectReason?: string }) => (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className="fl-share">
       <StatusChip status={item.status} />
       {(item.status === 'private' || item.status === 'rejected') && (
         <button type="button" className="ot-btn ot-btn--soft ot-btn--sm" disabled={publish.isPending} onClick={() => publish.mutate({ kind, id: item.id, on: true })}>
@@ -51,8 +51,8 @@ export function CatalogPage() {
           </button>
         }
       />
-      <div className="ot-content">
-        <div className="ot-segment self-start">
+      <div className="ot-content ot-content--narrow">
+        <div className="ot-segment ot-segment--wide">
           <button aria-pressed={tab === 'products'} onClick={() => navigate('/catalog', { replace: true })}>{tr('Мої продукти')}</button>
           <button aria-pressed={tab === 'dishes'} onClick={() => navigate('/catalog?tab=dishes', { replace: true })}>{tr('Мої страви')}</button>
         </div>
@@ -61,8 +61,8 @@ export function CatalogPage() {
           {items.isLoading && <><Skeleton /><Skeleton /></>}
           {tab === 'products' &&
             items.data?.products.map((p) => (
-              <div key={p.id} className="ot-row">
-                {p.photoUrl && <PhotoThumb url={p.photoUrl} alt={p.name} />}
+              <div key={p.id} className="ot-row fl-item">
+                <ItemIcon kind="product" name={p.name} photoUrl={p.photoUrl} />
                 <span className="ot-row__body">
                   <span className="ot-row__title">{p.name}</span>
                   <span className="ot-row__sub ot-num">{kcalText(p.per100g.kcal)} · <MacroLine n={p.per100g} /> {tr('на 100 г')}</span>
@@ -75,8 +75,8 @@ export function CatalogPage() {
             ))}
           {tab === 'dishes' &&
             items.data?.dishes.map((d) => (
-              <div key={d.id} className="ot-row">
-                {d.photoUrl && <PhotoThumb url={d.photoUrl} alt={d.name} />}
+              <div key={d.id} className="ot-row fl-item">
+                <ItemIcon kind="dish" name={d.name} photoUrl={d.photoUrl} />
                 <span className="ot-row__body">
                   <a className="flex flex-col" href={`/dishes/${d.id}`} onClick={(e) => { e.preventDefault(); navigate(`/dishes/${d.id}`); }}>
                     <span className="ot-row__title">{d.name}</span>
@@ -90,10 +90,10 @@ export function CatalogPage() {
               </div>
             ))}
           {tab === 'products' && items.data?.products.length === 0 && (
-            <p className="ot-text px-1">{tr('Тут будуть продукти, які ви створите самі. Решту шукайте через «+» — каталог Open Food Facts.')}</p>
+            <p className="ot-text fl-empty">{tr('Тут будуть продукти, які ви створите самі. Решту шукайте через «+» — каталог Open Food Facts.')}</p>
           )}
           {tab === 'dishes' && items.data?.dishes.length === 0 && (
-            <p className="ot-text px-1">{tr('Зберіть страву з продуктів, і калорії на 100 г порахуються самі.')}</p>
+            <p className="ot-text fl-empty">{tr('Зберіть страву з продуктів, і калорії на 100 г порахуються самі.')}</p>
           )}
         </div>
         <p className="ot-caption px-1">{tr('Дані про продукти: Open Food Facts (ODbL).')}</p>

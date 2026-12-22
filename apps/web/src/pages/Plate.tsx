@@ -99,7 +99,7 @@ export function PlatePage() {
         title={tr('Фото страви')}
         left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={back}><ArrowLeft className="ot-icon" /></button>}
       />
-      <form className="ot-content" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+      <form className="ot-content ot-content--narrow" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         <input
           ref={photoInput}
           type="file"

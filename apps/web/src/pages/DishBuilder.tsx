@@ -74,7 +74,7 @@ export function DishBuilderPage() {
         title={id ? tr('Страва') : tr('Нова страва')}
         left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={() => navigate('/catalog?tab=dishes')}><ArrowLeft className="ot-icon" /></button>}
       />
-      <form className="ot-content" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+      <form className="ot-content ot-content--narrow" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         <label className="ot-field">
           <span className="ot-label">{tr('Назва')}</span>
           <input className="ot-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('Наприклад, Сирники')} />
@@ -157,7 +157,7 @@ function IngredientPicker({ onPick, onClose }: { onPick: (i: CatalogItem) => voi
             <span className="ot-row__value">{kcal(item.per100g.kcal)}</span>
           </button>
         ))}
-        {results.data && products.length === 0 && <p className="ot-text px-1">{q ? tr('Нічого не знайдено.') : tr('Почніть вводити назву.')}</p>}
+        {results.data && products.length === 0 && <p className="ot-text fl-empty">{q ? tr('Нічого не знайдено.') : tr('Почніть вводити назву.')}</p>}
       </div>
     </Sheet>
   );

@@ -2,7 +2,7 @@ import { tr } from './i18n';
 import { useEffect, useRef } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookOpen, CalendarDays, Plus, User } from 'lucide-react';
+import { BarChart3, BookOpen, CalendarDays, Plus, Salad, User } from 'lucide-react';
 import { api, setTokenSource } from './api';
 import { config } from './config';
 import { navigate, useLocation } from './router';
@@ -113,7 +113,7 @@ export function App() {
       <div className="ot-layout">
         <nav className="ot-nav" aria-label={tr('Розділи')}>
           <a className="ot-nav__brand ot-brand" href={config.hubUrl}>
-            <span className="ot-logo"><i /><i /><i /><i /></span>
+            <span className="ot-applogo"><Salad className="ot-icon" /></span>
             <span>FoodLog</span>
           </a>
           {tabs.slice(0, 2).map(navItem)}

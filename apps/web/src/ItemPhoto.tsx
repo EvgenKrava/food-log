@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, ImageOff, X } from 'lucide-react';
+import { Apple, Camera, CookingPot, ImageOff, Star, X } from 'lucide-react';
 import type { ItemType } from '@foodlog/contracts';
 import { api } from './api';
 import { ErrorNote } from './components';
@@ -36,6 +36,24 @@ export function PhotoThumb({ url, alt }: { url: string; alt: string }) {
     </>
   );
 }
+
+/** The start of a food row: its photo, or an icon that says what it is. */
+export function ItemIcon({ kind, name, photoUrl }: { kind: 'product' | 'own' | 'dish'; name: string; photoUrl?: string | undefined }) {
+  if (photoUrl) return <PhotoThumb url={photoUrl} alt={name} />;
+  const { icon: Icon, color } = ITEM_LOOK[kind];
+  const label = { product: undefined, own: tr('Мій продукт'), dish: tr('Страва') }[kind];
+  return (
+    <span className="ot-row__icon" style={{ ['--c' as string]: color }}>
+      <Icon className="ot-icon" {...(label ? { 'aria-label': label } : { 'aria-hidden': true })} />
+    </span>
+  );
+}
+
+const ITEM_LOOK = {
+  product: { icon: Apple, color: '#16875b' },
+  own: { icon: Star, color: '#b86e00' },
+  dish: { icon: CookingPot, color: '#7b5cff' },
+};
 
 export function PhotoViewer({
   url,
