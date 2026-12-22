@@ -656,8 +656,9 @@ button.ot-row:focus-visible {
   }
   .ot-nav__add span.ot-btn {
     min-height: 50px;
+    padding: 0 8px;
     border-radius: 16px;
-    font-size: 16px;
+    font-size: 15px;
     white-space: nowrap;
   }
   .ot-cols {
