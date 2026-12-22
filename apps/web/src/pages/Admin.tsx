@@ -89,7 +89,7 @@ export function AdminPage() {
         title={tr('Модерація')}
         left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={() => navigate('/profile')}><ArrowLeft className="ot-icon" /></button>}
       />
-      <div className="ot-content">
+      <div className="ot-content ot-content--narrow">
         <div className="ot-segment self-start">
           <button aria-pressed={tab === 'queue'} onClick={() => navigate('/admin', { replace: true })}>{tr('Черга')}</button>
           <button aria-pressed={tab === 'published'} onClick={() => navigate('/admin?tab=published', { replace: true })}>{tr('Опубліковані')}</button>
@@ -103,7 +103,7 @@ export function AdminPage() {
             {published.data.products.map((p) => publishedRow('products', p))}
             {published.data.dishes.map((d) => publishedRow('dishes', d))}
             {published.data.products.length + published.data.dishes.length === 0 && (
-              <p className="ot-text px-1">{tr('Поки нічого не опубліковано.')}</p>
+              <p className="ot-text fl-empty">{tr('Поки нічого не опубліковано.')}</p>
             )}
           </div>
         )}

@@ -1,0 +1,687 @@
+/* =====================================================================
+   Only Tools UI, the "warm" look (2026-12-22)
+   Loaded right after only-tools.css. The same file is used by MoneyLog and FoodLog; CarLog has
+   the same values in its MUI theme (apps/web/src/theme/tokens.ts). Keep the copies identical;
+   the master is packages/ui/only-tools-warm.css in only-tools-core.
+
+   What it adds: a coloured top (.ot-hero), large screen titles, grouped rows with inset
+   hairlines, icon tiles tinted with their own colour (style="--c: #B86E00") and a raised add
+   button in the tab bar.
+   ===================================================================== */
+
+/* ---------- 1. Tokens ---------- */
+:root,
+[data-theme='light'] {
+  --ot-surface-2: #f8ecdf;
+  --ot-bar: #fffdfa;
+  --ot-mut: #6b6384;
+  --ot-line: #f1e7db;
+  --ot-good: #147a52;
+  --ot-warn: #a35f00;
+  --ot-warn-soft: #ffebcb;
+  --ot-near: #f0a020;
+  --ot-bad: #c42b3c;
+  --ot-shadow: none;
+  --ot-shadow-sm: none;
+  /* how much of a tile's own colour goes into its background, and how much white into its icon */
+  --ot-raised: #ffffff;
+  --ot-tint: 13%;
+  --ot-lift: 0%;
+}
+:root {
+  --ot-r-lg: 22px;
+  --ot-nav-side: 232px;
+}
+[data-app='money'] {
+  --ot-accent: #1f62db;
+  --ot-accent-soft: #e0ebff;
+  --ot-accent-ink: #1f5bcb;
+  --ot-on-accent: #ffffff;
+  --ot-hero: #1f62db;
+  --ot-on-hero: #ffffff;
+  --ot-on-hero-2: #e3ecff;
+  --ot-hero-glass: rgba(255, 255, 255, 0.18);
+}
+[data-app='food'] {
+  --ot-accent: #1fb57a;
+  --ot-accent-soft: #d9f5e8;
+  --ot-accent-ink: #0d6b47;
+  --ot-on-accent: #0a2a1e;
+  --ot-hero: #2bbd84;
+  --ot-on-hero: #0a2a1e;
+  --ot-on-hero-2: #0f4532;
+  --ot-hero-glass: rgba(255, 255, 255, 0.26);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --ot-surface: #241f31;
+    --ot-surface-2: #2d2740;
+    --ot-bar: #1d1927;
+    --ot-mut: #aba2c0;
+    --ot-line: #362f46;
+    --ot-good: #2fd08f;
+    --ot-warn: #ffb547;
+    --ot-warn-soft: rgba(255, 181, 71, 0.16);
+    --ot-bad: #ff7a88;
+    --ot-shadow: none;
+    --ot-shadow-sm: none;
+    --ot-raised: #4a4160;
+    --ot-tint: 22%;
+    --ot-lift: 40%;
+  }
+  :root:not([data-theme='light'])[data-app='money'] {
+    --ot-accent: #3b78ee;
+    --ot-accent-soft: #1d2a47;
+    --ot-accent-ink: #7faeff;
+    --ot-hero: #2457c5;
+  }
+  :root:not([data-theme='light'])[data-app='food'] {
+    --ot-accent: #2fd08f;
+    --ot-accent-soft: #1b3b31;
+    --ot-accent-ink: #6fe3b4;
+  }
+}
+[data-theme='dark'] {
+  --ot-surface: #241f31;
+  --ot-surface-2: #2d2740;
+  --ot-bar: #1d1927;
+  --ot-mut: #aba2c0;
+  --ot-line: #362f46;
+  --ot-good: #2fd08f;
+  --ot-warn: #ffb547;
+  --ot-warn-soft: rgba(255, 181, 71, 0.16);
+  --ot-bad: #ff7a88;
+  --ot-shadow: none;
+  --ot-shadow-sm: none;
+  --ot-raised: #4a4160;
+  --ot-tint: 22%;
+  --ot-lift: 40%;
+}
+[data-theme='dark'][data-app='money'] {
+  --ot-accent: #3b78ee;
+  --ot-accent-soft: #1d2a47;
+  --ot-accent-ink: #7faeff;
+  --ot-hero: #2457c5;
+}
+[data-theme='dark'][data-app='food'] {
+  --ot-accent: #2fd08f;
+  --ot-accent-soft: #1b3b31;
+  --ot-accent-ink: #6fe3b4;
+}
+
+/* ---------- 2. Type ---------- */
+.ot-caption,
+.ot-hint {
+  font-size: var(--ot-t-sm);
+  line-height: 18px;
+}
+.ot-h3 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.ot-h2 {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- 3. Hero: the coloured top of the main screen ---------- */
+.ot-hero {
+  flex: none;
+  background: var(--ot-hero);
+  color: var(--ot-on-hero);
+  overflow: hidden;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) 0
+    max(16px, env(safe-area-inset-left, 0px));
+}
+.ot-hero__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ot-hero__actions {
+  display: flex;
+  gap: 8px;
+}
+.ot-hero__body {
+  display: flex;
+  flex-direction: column;
+}
+.ot-hero__text {
+  padding: 14px 4px 0;
+}
+.ot-hero__label,
+.ot-hero__note {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 800;
+  color: var(--ot-on-hero-2);
+}
+.ot-hero__note {
+  margin-top: 2px;
+  min-height: 20px;
+}
+.ot-hero__value {
+  margin: 0;
+  font-size: 46px;
+  line-height: 1.12;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ot-hero__value small {
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0;
+}
+/* what stands on the bottom edge: bars, a drawing */
+.ot-hero__art {
+  margin-top: 18px;
+}
+.ot-hero .ot-pill,
+.ot-hero .ot-round {
+  background: var(--ot-hero-glass);
+  color: var(--ot-on-hero);
+}
+.ot-hero .ot-pill:focus-visible,
+.ot-hero .ot-pill:focus-within,
+.ot-hero .ot-round:focus-visible {
+  outline: 3px solid var(--ot-on-hero);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* ---------- 4. Round buttons and pills ---------- */
+.ot-round {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ot-surface);
+  color: var(--ot-ink);
+}
+.ot-round:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ot-pill {
+  position: relative;
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  flex: none;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 12px 0 16px;
+  border-radius: var(--ot-r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--ot-surface);
+  color: var(--ot-ink);
+  font: 800 16px/1 var(--ot-font);
+  white-space: nowrap;
+}
+.ot-pill .ot-icon {
+  width: 18px;
+  height: 18px;
+}
+/* the native picker lies invisibly over the pill, so phones open their own wheel */
+.ot-pill > select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.ot-pill > select option {
+  color: #2a2140;
+  background: #ffffff;
+}
+.ot-round:focus-visible,
+.ot-pill:focus-visible,
+.ot-pill:has(:focus-visible) {
+  outline: none;
+  box-shadow: var(--ot-focus);
+}
+
+/* a quiet way to delete: red text, no red block */
+.ot-btn--ghost.ot-btn--danger {
+  background: transparent;
+  color: var(--ot-bad);
+}
+
+/* ---------- 5. Screen titles and group headings ---------- */
+.ot-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+}
+.ot-header .ot-h2 {
+  font-size: 32px;
+  line-height: 38px;
+  padding-left: 4px;
+}
+/* a screen opened from another one has a back button, so its title is smaller */
+.ot-header .ot-btn + .ot-h2,
+.ot-header .ot-round + .ot-h2 {
+  font-size: 22px;
+  line-height: 28px;
+}
+.ot-content {
+  gap: 18px;
+  padding-bottom: 40px;
+}
+.ot-hero + .ot-content {
+  padding-top: 16px;
+}
+.ot-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ot-group__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+.ot-group__aside {
+  flex: none;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ot-mut);
+  font-variant-numeric: tabular-nums;
+}
+a.ot-group__aside,
+button.ot-group__aside {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--ot-font);
+  color: var(--ot-accent-ink);
+  text-decoration: none;
+}
+.ot-group__note {
+  margin: 0;
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--ot-mut);
+}
+
+/* ---------- 6. Rows: one white group instead of separate cards ---------- */
+.ot-list {
+  gap: 0;
+  background: var(--ot-surface);
+  border-radius: var(--ot-r-lg);
+  overflow: hidden;
+}
+.ot-list:empty {
+  display: none;
+}
+.ot-row {
+  position: relative;
+  min-height: 60px;
+  padding: 10px 14px;
+  border-radius: var(--ot-r-lg);
+}
+.ot-list > .ot-row {
+  background: transparent;
+  border-radius: 0;
+}
+.ot-list > .ot-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 0;
+  bottom: 0;
+  border-bottom: 1px solid var(--ot-line);
+  pointer-events: none;
+}
+.ot-list > .ot-row:has(> .ot-row__icon)::after {
+  left: 66px;
+}
+/* inside a card the rows run to the card's edges */
+.ot-card .ot-list {
+  margin: 0 calc(-1 * var(--ot-s-4));
+  border-radius: 0;
+  background: none;
+}
+.ot-card > .ot-list:last-child {
+  margin-bottom: calc(-1 * var(--ot-s-4) + 6px);
+}
+.ot-row__icon,
+.ot-tileicon {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--c, var(--ot-accent)) var(--ot-tint), var(--ot-surface));
+  color: color-mix(in srgb, var(--c, var(--ot-accent-ink)), #ffffff var(--ot-lift));
+}
+.ot-row__title {
+  font-size: 16px;
+  line-height: 21px;
+}
+.ot-row__sub {
+  line-height: 18px;
+  font-weight: 700;
+}
+.ot-row__value {
+  color: var(--ot-ink);
+  font-size: 15.5px;
+  line-height: 20px;
+  text-align: right;
+}
+.ot-row__value .ot-row__sub {
+  text-align: right;
+}
+.ot-row--empty {
+  border: 0;
+  background: var(--ot-surface);
+}
+.ot-row--empty,
+.ot-row--empty .ot-row__sub {
+  color: var(--ot-accent-ink);
+  font-weight: 800;
+}
+.ot-row--empty .ot-row__title + .ot-row__sub {
+  color: var(--ot-mut);
+  font-weight: 700;
+}
+a.ot-row:focus-visible,
+button.ot-row:focus-visible {
+  outline: 3px solid var(--ot-accent);
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  a.ot-row:hover,
+  button.ot-row:hover {
+    background: color-mix(in srgb, var(--ot-surface-2) 45%, var(--ot-surface));
+  }
+}
+
+/* ---------- 7. Cards, fields, bars ---------- */
+.ot-card--flat {
+  border: 0;
+}
+.ot-card .ot-card--flat {
+  background: var(--ot-surface-2);
+}
+.ot-row .ot-btn--icon {
+  color: var(--ot-mut);
+}
+.ot-card--accent .ot-text,
+.ot-card--accent .ot-label {
+  color: inherit;
+}
+/* two small figures side by side */
+.ot-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ot-pair > div {
+  background: var(--ot-surface);
+  border-radius: var(--ot-r-lg);
+  padding: 13px 14px;
+  min-width: 0;
+}
+.ot-pair__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--ot-mut);
+}
+.ot-pair__label .ot-icon {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.6;
+}
+.ot-pair__value {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ot-progress {
+  height: 6px;
+  background: var(--ot-surface-2);
+}
+.ot-input,
+.ot-select,
+.ot-textarea {
+  font-size: 16px; /* smaller text makes iOS zoom the page on focus */
+}
+.ot-search .ot-input {
+  border-color: transparent;
+  background: var(--ot-surface-2);
+  border-radius: 16px;
+}
+.ot-search .ot-input:focus {
+  border-color: var(--ot-accent);
+}
+.ot-segment {
+  border: 0;
+  border-radius: 16px;
+}
+.ot-segment button {
+  border-radius: 12px;
+  min-height: 36px;
+}
+.ot-segment button[aria-pressed='true'] {
+  background: var(--ot-raised);
+}
+.ot-segment button:focus-visible {
+  outline: 3px solid var(--ot-accent);
+  outline-offset: -1px;
+}
+.ot-segment--wide {
+  display: flex;
+}
+.ot-segment--wide button {
+  flex: 1;
+  min-height: 40px;
+  font-size: 15px;
+}
+.ot-chip {
+  font-size: 13px;
+  line-height: 18px;
+  padding: 5px 11px;
+}
+.ot-bars > i {
+  border-radius: 9px;
+}
+.ot-ring > div small {
+  font-size: 13px;
+}
+
+/* ---------- 8. Navigation ---------- */
+.ot-nav {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ot-nav__item {
+  font-size: 11px;
+  line-height: 14px;
+}
+.ot-nav__item.is-active .ot-nav__pill {
+  color: var(--ot-accent-ink);
+}
+.ot-nav__pill {
+  width: 54px;
+  height: 32px;
+}
+.ot-fab {
+  width: 58px;
+  height: 58px;
+  box-shadow: 0 0 0 5px var(--ot-bg);
+}
+.ot-fab .ot-icon {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.6;
+}
+.ot-applogo {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--ot-accent);
+  color: var(--ot-on-accent);
+}
+.ot-applogo .ot-icon {
+  width: 19px;
+  height: 19px;
+}
+@container ot-shell (max-width: 639.98px) {
+  .ot-nav {
+    align-items: flex-start;
+    padding-top: 6px;
+  }
+  .ot-nav__add {
+    flex: 0 0 68px;
+  }
+  .ot-nav__item {
+    letter-spacing: -0.01em;
+  }
+  /* the button rises above the bar without making the bar taller */
+  .ot-nav__add .ot-fab {
+    margin: -26px 0 -12px;
+  }
+}
+@container ot-shell (max-width: 359.98px) {
+  .ot-header .ot-h2 {
+    font-size: 27px;
+  }
+}
+@container ot-shell (min-width: 640px) {
+  .ot-nav__item {
+    font-size: 10.5px;
+  }
+  .ot-segment--wide {
+    width: 100%;
+    max-width: 420px;
+  }
+  .ot-nav__brand span.ot-applogo {
+    display: grid;
+  }
+  .ot-nav__add .ot-fab {
+    border-radius: 18px;
+    box-shadow: none;
+  }
+  .ot-hero,
+  .ot-header,
+  .ot-content {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+  .ot-hero {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 28px);
+  }
+  .ot-hero__body {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px 48px;
+  }
+  .ot-hero__text {
+    padding-bottom: 26px;
+    flex: none;
+  }
+  .ot-hero__value {
+    font-size: 60px;
+    line-height: 66px;
+  }
+  .ot-hero__value small {
+    font-size: 26px;
+  }
+  .ot-hero + .ot-content {
+    padding-top: 24px;
+  }
+  /* forms and single lists do not stretch over a wide screen */
+  .ot-content--narrow {
+    width: 100%;
+    max-width: 696px;
+  }
+}
+@container ot-shell (min-width: 1024px) {
+  .ot-nav {
+    gap: 4px;
+    padding: 24px 14px;
+  }
+  .ot-nav__item {
+    height: 46px;
+    padding: 0 14px;
+    border-radius: 14px;
+    font-size: 16px;
+    color: var(--ot-ink);
+  }
+  .ot-nav__pill {
+    width: auto;
+    height: auto;
+  }
+  .ot-nav__item:not(.is-active) .ot-nav__pill {
+    color: var(--ot-mut);
+  }
+  .ot-nav__add {
+    margin: 0 0 12px;
+  }
+  .ot-nav__add span.ot-btn {
+    min-height: 50px;
+    border-radius: 16px;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .ot-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+}
+.ot-cols,
+.ot-col {
+  min-width: 0;
+}
+.ot-cols:not(.ot-cols--row),
+.ot-col {
+  gap: 18px;
+}
+.ot-col {
+  display: flex;
+  flex-direction: column;
+}
+@container ot-shell (max-width: 1023.98px) {
+  .ot-cols {
+    display: flex;
+    flex-direction: column;
+  }
+}

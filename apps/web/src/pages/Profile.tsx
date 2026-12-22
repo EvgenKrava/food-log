@@ -107,7 +107,7 @@ export function ProfilePage({ me }: { me: Me }) {
   return (
     <>
       <Header title={tr('Профіль')} />
-      <div className="ot-content">
+      <div className="ot-content ot-content--narrow">
         {!data.data ? <Skeleton h={300} /> : (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             {targets && (
@@ -194,7 +194,7 @@ export function ProfilePage({ me }: { me: Me }) {
             <LogOut className="ot-icon" />{tr('Вийти')}
           </button>
           <ErrorNote error={wipe.error} />
-          <button className="ot-btn ot-btn--ghost" disabled={wipe.isPending} onClick={() => confirm(tr('Видалити весь щоденник, вагу, профіль і ваші продукти у FoodLog? Акаунт Only Tools залишиться.')) && wipe.mutate()}>
+          <button className="ot-btn ot-btn--ghost ot-btn--danger" disabled={wipe.isPending} onClick={() => confirm(tr('Видалити весь щоденник, вагу, профіль і ваші продукти у FoodLog? Акаунт Only Tools залишиться.')) && wipe.mutate()}>
             {tr('Видалити мої дані FoodLog')}
           </button>
         </section>

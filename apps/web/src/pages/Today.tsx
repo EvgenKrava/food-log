@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus, Target } from 'lucide-react';
-import { MEALS, type DiaryEntry, type Meal } from '@foodlog/contracts';
+import { Apple, ChevronLeft, ChevronRight, Coffee, Plus, Soup, Target, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { MEALS, type DiaryDay, type DiaryEntry, type Meal, type Nutrients, type Targets } from '@foodlog/contracts';
 import { tr } from '../i18n';
 import { api } from '../api';
-import { ErrorNote, Header, MacroLine, Sheet, Skeleton, kcalText } from '../components';
+import { ErrorNote, MacroLine, Sheet, Skeleton, kcalText } from '../components';
 import { mealLabel, dateTitle, grams, kcal, localDate, shiftDate } from '../format';
 import { navigate, useLocation } from '../router';
+import { Bowl } from '../Bowl';
 
 export function TodayPage() {
   const { query } = useLocation();
@@ -17,57 +18,33 @@ export function TodayPage() {
 
   const data = day.data;
   const t = data?.targets;
-  const pct = (v: number, target?: number) => (target ? Math.min(100, (v / target) * 100) : 0);
 
   return (
     <>
-      <Header
-        title={dateTitle(date)}
-        right={
-          <>
-            <button className="ot-btn ot-btn--outline ot-btn--icon" aria-label={tr('Попередній день')} onClick={() => setDate(shiftDate(date, -1))}><ChevronLeft className="ot-icon" /></button>
-            <button className="ot-btn ot-btn--outline ot-btn--icon" aria-label={tr('Наступний день')} onClick={() => setDate(shiftDate(date, 1))}><ChevronRight className="ot-icon" /></button>
-          </>
-        }
-      />
+      <DayHero date={date} onDate={setDate} day={data} />
       <div className="ot-content">
         <ErrorNote error={day.error} />
         {!data ? (
-          <><Skeleton h={180} /><Skeleton /><Skeleton /></>
+          <><Skeleton h={110} /><Skeleton h={120} /><Skeleton h={120} /></>
         ) : (
-          <>
-            <section className="ot-card flex-row! items-center gap-5">
-              <div className="ot-ring" style={{ ['--p' as string]: pct(data.totals.kcal, t?.kcal) }}>
-                <div>
-                  <b>{kcal(data.totals.kcal)}</b>
-                  <small>{t ? tr('з {kcal} ккал', { kcal: kcal(t.kcal) }) : tr('ккал')}</small>
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                {(['protein', 'fat', 'carbs'] as const).map((k) => (
-                  <div key={k} className="flex flex-col gap-1">
-                    <div className="flex justify-between ot-caption">
-                      <span>{{ protein: tr('Білки'), fat: tr('Жири'), carbs: tr('Вуглеводи') }[k]}</span>
-                      <span className="ot-num">{grams(data.totals[k])}{t ? ` / ${t[k]}` : ''} {tr('г')}</span>
-                    </div>
-                    <div className="ot-progress"><i style={{ ['--p' as string]: `${pct(data.totals[k], t?.[k])}%` }} /></div>
-                  </div>
-                ))}
-              </div>
-            </section>
-            {!t && (
-              <a className="ot-row" href="/profile" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
-                <span className="ot-row__icon"><Target className="ot-icon" /></span>
-                <span className="ot-row__body">
-                  <span className="ot-row__title">{tr('Встановіть денну ціль')}</span>
-                  <span className="ot-row__sub">{tr('Розрахуємо калорії та БЖУ за вашими параметрами')}</span>
-                </span>
-              </a>
-            )}
-            {MEALS.map((meal) => (
-              <MealSection key={meal} meal={meal} date={date} entries={data.entries.filter((e) => e.meal === meal)} total={data.byMeal[meal].kcal} onEdit={setEditing} />
-            ))}
-          </>
+          <div className="ot-cols">
+            <div className="ot-col">
+              <Macros totals={data.totals} targets={t} />
+              {!t && (
+                <a className="ot-row" href="/profile" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
+                  <span className="ot-row__icon"><Target className="ot-icon" /></span>
+                  <span className="ot-row__body">
+                    <span className="ot-row__title">{tr('Встановіть денну ціль')}</span>
+                    <span className="ot-row__sub">{tr('Розрахуємо калорії та БЖУ за вашими параметрами')}</span>
+                  </span>
+                </a>
+              )}
+              {MEALS.slice(0, 2).map((meal) => <MealSection key={meal} meal={meal} day={data} onEdit={setEditing} />)}
+            </div>
+            <div className="ot-col">
+              {MEALS.slice(2).map((meal) => <MealSection key={meal} meal={meal} day={data} onEdit={setEditing} />)}
+            </div>
+          </div>
         )}
       </div>
       {editing && <EditEntrySheet entry={editing} onClose={() => setEditing(null)} />}
@@ -75,28 +52,97 @@ export function TodayPage() {
   );
 }
 
-function MealSection({ meal, date, entries, total, onEdit }: { meal: Meal; date: string; entries: DiaryEntry[]; total: number; onEdit: (e: DiaryEntry) => void }) {
+/** The green top: what is left of the day's goal, with a bowl that fills up as you eat. */
+function DayHero({ date, onDate, day }: { date: string; onDate: (d: string) => void; day: DiaryDay | undefined }) {
+  const eaten = day?.totals.kcal ?? 0;
+  const goal = day?.targets?.kcal;
+  const left = goal === undefined ? null : Math.round(goal) - Math.round(eaten);
+  const label = left === null ? tr('З’їдено') : left < 0 ? tr('Понад ціль') : tr('Залишилось');
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="ot-h3">{mealLabel(meal)}</h2>
-        <span className="ot-caption ot-num">{entries.length ? kcalText(total) : ''}</span>
+    <header className="ot-hero">
+      <div className="ot-hero__bar">
+        <h1 className="fl-hero-title">{dateTitle(date)}</h1>
+        <div className="ot-hero__actions">
+          <button className="ot-round" aria-label={tr('Попередній день')} onClick={() => onDate(shiftDate(date, -1))}><ChevronLeft className="ot-icon" /></button>
+          <button className="ot-round" aria-label={tr('Наступний день')} onClick={() => onDate(shiftDate(date, 1))}><ChevronRight className="ot-icon" /></button>
+        </div>
       </div>
-      <div className="ot-list">
-        {entries.map((e) => (
-          <button key={e.id} className="ot-row text-left" onClick={() => onEdit(e)}>
-            <span className="ot-row__body">
-              <span className="ot-row__title">{e.name}</span>
-              <span className="ot-row__sub ot-num">{grams(e.grams)} {tr('г')} · <MacroLine n={e.nutrients} /></span>
-            </span>
-            <span className="ot-row__value">{kcal(e.nutrients.kcal)}</span>
-          </button>
-        ))}
-        <a className="ot-row ot-row--empty" href={`/add?meal=${meal}&date=${date}`} onClick={(ev) => { ev.preventDefault(); navigate(`/add?meal=${meal}&date=${date}`); }}>
-          <span className="ot-row__body ot-row__sub">{tr('Додати до «{meal}»', { meal: mealLabel(meal) })}</span>
-          <span className="ot-row__value"><Plus className="ot-icon" /></span>
-        </a>
+      <div className="ot-hero__body">
+        <div className="ot-hero__text">
+          <p className="ot-hero__label">{label}</p>
+          <p className="ot-hero__value">{day ? kcal(Math.abs(left ?? eaten)) : '…'} <small>{tr('ккал')}</small></p>
+          <p className="ot-hero__note">
+            {goal === undefined ? '' : tr('з’їдено {eaten} з {goal}', { eaten: kcal(eaten), goal: kcal(goal) })}
+          </p>
+        </div>
+        <div className="ot-hero__art fl-hero-art"><Bowl share={goal ? eaten / goal : eaten > 0 ? 1 : 0} /></div>
       </div>
+    </header>
+  );
+}
+
+const MACROS = [
+  { key: 'protein', color: '#7b5cff' },
+  { key: 'fat', color: '#e08a00' },
+  { key: 'carbs', color: '#1c8fb0' },
+] as const;
+
+function Macros({ totals, targets }: { totals: Nutrients; targets: Targets | null | undefined }) {
+  const label = { protein: tr('Білки'), fat: tr('Жири'), carbs: tr('Вуглеводи') };
+  return (
+    <section className="ot-card fl-macros">
+      {MACROS.map(({ key, color }) => {
+        const target = targets?.[key];
+        return (
+          <div key={key} style={{ ['--c' as string]: color }}>
+            <span className="ot-pair__label">{label[key]}</span>
+            <span className="fl-macros__value">{grams(totals[key])} <small>{tr('г')}</small></span>
+            {target ? (
+              <>
+                <span className="ot-progress"><i style={{ ['--p' as string]: `${Math.min(100, (totals[key] / target) * 100)}%` }} /></span>
+                <span className="ot-row__sub">{tr('з {n} г', { n: grams(target) })}</span>
+              </>
+            ) : null}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+const MEAL_LOOK: Record<Meal, { icon: LucideIcon; color: string }> = {
+  breakfast: { icon: Coffee, color: '#b86e00' },
+  lunch: { icon: Soup, color: '#db5a24' },
+  dinner: { icon: UtensilsCrossed, color: '#7b5cff' },
+  snack: { icon: Apple, color: '#16875b' },
+};
+
+/** One meal: its first row adds food, the rows under it are what was eaten. */
+function MealSection({ meal, day, onEdit }: { meal: Meal; day: DiaryDay; onEdit: (e: DiaryEntry) => void }) {
+  const entries = day.entries.filter((e) => e.meal === meal);
+  const total = day.byMeal[meal];
+  const { icon: Icon, color } = MEAL_LOOK[meal];
+  const add = `/add?meal=${meal}&date=${day.date}`;
+  return (
+    <section className="ot-list" aria-label={mealLabel(meal)}>
+      <a className="ot-row fl-meal" href={add} aria-label={tr('Додати до «{meal}»', { meal: mealLabel(meal) })} onClick={(ev) => { ev.preventDefault(); navigate(add); }}>
+        <span className="ot-row__icon" style={{ ['--c' as string]: color }}><Icon className="ot-icon" /></span>
+        <span className="ot-row__body">
+          <span className="ot-row__title">{mealLabel(meal)}</span>
+          <span className="ot-row__sub ot-num">{entries.length ? <MacroLine n={total} /> : tr('Нічого не записано')}</span>
+        </span>
+        {entries.length > 0 && <span className="ot-row__value">{kcalText(total.kcal)}</span>}
+        <span className="fl-meal__add"><Plus className="ot-icon" /></span>
+      </a>
+      {entries.map((e) => (
+        <button key={e.id} className="ot-row fl-entry" onClick={() => onEdit(e)}>
+          <span className="ot-row__body">
+            <span className="ot-row__title">{e.name}</span>
+            <span className="ot-row__sub ot-num">{grams(e.grams)} {tr('г')} · <MacroLine n={e.nutrients} /></span>
+          </span>
+          <span className="ot-row__value">{kcal(e.nutrients.kcal)}</span>
+        </button>
+      ))}
     </section>
   );
 }
@@ -127,7 +173,7 @@ function EditEntrySheet({ entry, onClose }: { entry: DiaryEntry; onClose: () => 
       <p className="ot-label ot-num">{kcalText((entry.per100g.kcal * (valid ? g : 0)) / 100)}</p>
       <ErrorNote error={save.error ?? remove.error} />
       <div className="flex gap-2">
-        <button className="ot-btn ot-btn--outline flex-1" disabled={remove.isPending} onClick={() => remove.mutate()}>{tr('Видалити')}</button>
+        <button className="ot-btn ot-btn--ghost ot-btn--danger flex-1" disabled={remove.isPending} onClick={() => remove.mutate()}>{tr('Видалити')}</button>
         <button className="ot-btn flex-1" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{tr('Зберегти')}</button>
       </div>
     </Sheet>

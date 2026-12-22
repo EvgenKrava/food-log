@@ -128,7 +128,7 @@ export function ProductFormPage() {
   return (
     <>
       <Header title={tr('Новий продукт')} left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={back}><ArrowLeft className="ot-icon" /></button>} />
-      <form className="ot-content" onSubmit={(e) => { e.preventDefault(); if (parsed.success) save.mutate(); }}>
+      <form className="ot-content ot-content--narrow" onSubmit={(e) => { e.preventDefault(); if (parsed.success) save.mutate(); }}>
         <div className="ot-card">
           <button type="button" className="ot-btn ot-btn--soft ot-btn--block" disabled={scan.isPending} onClick={() => photoInput.current?.click()}>
             <Camera className="ot-icon" />

@@ -32,14 +32,14 @@ export function StatsPage() {
 
   return (
     <>
-      <Header title={tr('Статистика')} right={
-        <div className="ot-segment">
+      <Header title={tr('Статистика')} />
+      <div className="ot-content">
+        <div className="ot-segment ot-segment--wide" role="group">
           <button aria-pressed={range === 7} onClick={() => setRange(7)}>{tr('Тиждень')}</button>
           <button aria-pressed={range === 30} onClick={() => setRange(30)}>{tr('Місяць')}</button>
         </div>
-      } />
-      <div className="ot-content">
         <ErrorNote error={stats.error} />
+        <div className="ot-cols">
         {!stats.data ? <Skeleton h={220} /> : (
           <section className="ot-card">
             <div className="flex items-baseline justify-between">
@@ -54,6 +54,15 @@ export function StatsPage() {
                 return <i key={d} className={d === to ? 'is-today' : ''} style={{ ['--h' as string]: `${(v / max) * 100}%` }} title={`${d}: ${kcalText(v)}`} />;
               })}
             </div>
+            {range === 7 && (
+              <div className="fl-days" aria-hidden="true">
+                {days.map((d) => (
+                  <span key={d} className={d === to ? 'is-today' : ''}>
+                    {new Date(`${d}T12:00:00`).toLocaleDateString(intlTag(activeLocale()), { weekday: 'short' })}
+                  </span>
+                ))}
+              </div>
+            )}
             <p className="ot-caption ot-num">
               {tr('Б')} {grams(avg('protein'))} · {tr('Ж')} {grams(avg('fat'))} · {tr('В')} {grams(avg('carbs'))} {tr('г у середньому')} · {tr('днів із записами')}: {logged.length}
             </p>
@@ -75,6 +84,7 @@ export function StatsPage() {
             ))}
           </div>
         </section>
+        </div>
       </div>
     </>
   );

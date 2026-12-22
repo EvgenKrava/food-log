@@ -1,14 +1,14 @@
 import { tr } from '../i18n';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Camera, CookingPot, PackagePlus, ScanBarcode, Search, Star } from 'lucide-react';
+import { ArrowLeft, Camera, PackagePlus, ScanBarcode, Search } from 'lucide-react';
 import { MealSchema } from '@foodlog/contracts';
 import { ApiError, api } from '../api';
 import { ErrorNote, Header, MacroLine, Skeleton } from '../components';
 import { kcal, localDate } from '../format';
 import { navigate, useLocation } from '../router';
 import { GramsSheet, type Pickable } from './GramsSheet';
-import { PhotoThumb } from '../ItemPhoto';
+import { ItemIcon } from '../ItemPhoto';
 
 const Scanner = lazy(() => import('./Scanner').then((m) => ({ default: m.Scanner })));
 
@@ -51,7 +51,7 @@ export function AddPage() {
   return (
     <>
       <Header title={tr('Додати їжу')} left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={back}><ArrowLeft className="ot-icon" /></button>} />
-      <div className="ot-content">
+      <div className="ot-content ot-content--narrow">
         <div className="flex gap-2">
           <label className="ot-search flex-1">
             <Search className="ot-icon" />
@@ -69,25 +69,24 @@ export function AddPage() {
           </span>
         </a>
         <ErrorNote error={results.error ?? scanError} />
-        {!q && <p className="ot-caption px-1">{tr('Нещодавні')}</p>}
+        <section className="ot-group">
+        {!q && <h2 className="ot-h3 px-1">{tr('Нещодавні')}</h2>}
         <div className="ot-list">
           {results.isLoading && <><Skeleton /><Skeleton /><Skeleton /></>}
           {results.data?.items.map((item) => (
             <button key={item.id} className="ot-row text-left" onClick={() => setPicked(item)}>
-              {item.photoUrl && <PhotoThumb url={item.photoUrl} alt={item.name} />}
+              <ItemIcon kind={item.type === 'dish' ? 'dish' : item.isOwn ? 'own' : 'product'} name={item.name} photoUrl={item.photoUrl} />
               <span className="ot-row__body">
                 <span className="ot-row__title">{item.name}</span>
                 <span className="ot-row__sub ot-num">
                   {item.brand ? `${item.brand} · ` : ''}<MacroLine n={item.per100g} />
                 </span>
               </span>
-              {item.type === 'dish' && <CookingPot className="ot-icon text-[var(--ot-accent)]" aria-label={tr('Страва')} />}
-              {item.isOwn && item.type === 'product' && <Star className="ot-icon text-[var(--ot-accent)]" aria-label={tr('Мій продукт')} />}
-              <span className="ot-row__value">{kcal(item.per100g.kcal)}<span className="ot-caption"> {tr('/100г')}</span></span>
+              <span className="ot-row__value">{kcal(item.per100g.kcal)}<span className="ot-row__sub">{tr('/100г')}</span></span>
             </button>
           ))}
           {results.data && results.data.items.length === 0 && (
-            <p className="ot-text px-1">{q ? tr('Нічого не знайдено.') : tr('Тут з’являться продукти, які ви нещодавно додавали.')}</p>
+            <p className="ot-text fl-empty">{q ? tr('Нічого не знайдено.') : tr('Тут з’являться продукти, які ви нещодавно додавали.')}</p>
           )}
           <a className="ot-row ot-row--empty" href={newProduct} onClick={(e) => { e.preventDefault(); navigate(newProduct); }}>
             <span className="ot-row__icon"><PackagePlus className="ot-icon" /></span>
@@ -97,6 +96,7 @@ export function AddPage() {
             </span>
           </a>
         </div>
+        </section>
         <p className="ot-caption px-1">{tr('Дані про продукти: Open Food Facts (ODbL).')}</p>
       </div>
       {scanning && (
