@@ -8,6 +8,7 @@ import { ErrorNote, MacroLine, Sheet, Skeleton, kcalText } from '../components';
 import { mealLabel, dateTitle, grams, kcal, localDate, shiftDate } from '../format';
 import { navigate, useLocation } from '../router';
 import { Bowl } from '../Bowl';
+import { MacroRings } from '../MacroRings';
 
 export function TodayPage() {
   const { query } = useLocation();
@@ -90,22 +91,21 @@ const MACROS = [
 function Macros({ totals, targets }: { totals: Nutrients; targets: Targets | null | undefined }) {
   const label = { protein: tr('Білки'), fat: tr('Жири'), carbs: tr('Вуглеводи') };
   return (
-    <section className="ot-card fl-macros">
-      {MACROS.map(({ key, color }) => {
-        const target = targets?.[key];
-        return (
+    <section className={targets ? 'ot-card fl-macros fl-macros--rings' : 'ot-card fl-macros'}>
+      {targets && (
+        <MacroRings rings={MACROS.map(({ key, color }) => ({ key, color, share: targets[key] ? totals[key] / targets[key] : 0 }))} />
+      )}
+      <div className="fl-macros__list">
+        {MACROS.map(({ key, color }) => (
           <div key={key} style={{ ['--c' as string]: color }}>
-            <span className="ot-pair__label">{label[key]}</span>
-            <span className="fl-macros__value">{grams(totals[key])} <small>{tr('г')}</small></span>
-            {target ? (
-              <>
-                <span className="ot-progress"><i style={{ ['--p' as string]: `${Math.min(100, (totals[key] / target) * 100)}%` }} /></span>
-                <span className="ot-row__sub">{tr('з {n} г', { n: grams(target) })}</span>
-              </>
-            ) : null}
+            <span className="fl-macros__label">{label[key]}</span>
+            <span className="fl-macros__value">
+              {grams(totals[key])} <small>{tr('г')}</small>
+              {targets?.[key] ? <span className="fl-macros__goal"> {tr('з {n} г', { n: grams(targets[key]) })}</span> : null}
+            </span>
           </div>
-        );
-      })}
+        ))}
+      </div>
     </section>
   );
 }
