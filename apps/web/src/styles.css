@@ -38,12 +38,20 @@ body { overscroll-behavior-y: none; }
 .fl-bowl { display: block; width: 250px; max-width: 100%; height: auto; margin: 0 auto; }
 .fl-hero-art { margin-top: 6px; }
 @container ot-shell (min-width: 640px) { .fl-hero-art { margin-top: -20px; margin-right: 4%; } .fl-bowl { width: 340px; } }
-.fl-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.fl-macros > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.fl-macros__value { font-size: 20px; line-height: 26px; font-weight: 900; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fl-macros__list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.fl-macros__list > div { display: flex; flex-direction: column; min-width: 0; }
+.fl-macros__label { font-size: 14px; line-height: 18px; font-weight: 800; color: color-mix(in srgb, var(--c), var(--ot-ink) 35%); }
+.fl-macros__value { font-size: 20px; line-height: 26px; font-weight: 900; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .fl-macros__value small { font-size: 14px; font-weight: 800; letter-spacing: 0; }
-.fl-macros .ot-progress { margin: 3px 0 2px; }
-.fl-macros .ot-progress > i { background: color-mix(in srgb, var(--c), #ffffff var(--ot-lift)); }
+.fl-macros__goal { font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--ot-mut); white-space: nowrap; }
+.fl-macros--rings { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 22px; }
+.fl-macros--rings .fl-macros__list { grid-template-columns: minmax(0, auto); gap: 6px; }
+.fl-rings { flex: none; width: 144px; height: 144px; }
+.fl-rings__track { stroke: color-mix(in srgb, var(--c) 20%, var(--ot-surface)); }
+.fl-rings__arc { stroke: color-mix(in srgb, var(--c), #ffffff var(--ot-lift)); transition: stroke-dasharray .5s ease-out; }
+.fl-rings__shadow { fill: rgb(0 0 0 / 0.35); }
+@media (max-width: 350px) { .fl-macros--rings { gap: 14px; } .fl-rings { width: 116px; height: 116px; } }
+@media (prefers-reduced-motion: reduce) { .fl-rings__arc { transition: none; } }
 .fl-meal__add { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ot-accent-soft); color: var(--ot-accent-ink); }
 .fl-meal__add .ot-icon { width: 20px; height: 20px; stroke-width: 2.6; }
 .fl-entry { width: 100%; padding-left: 66px; padding-right: 62px; text-align: left; border: 0; font: inherit; cursor: pointer; min-height: 54px; }
