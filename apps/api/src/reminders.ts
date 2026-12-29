@@ -1,5 +1,5 @@
 import type { Meal, PushMessage } from '@foodlog/contracts';
-import { reminderMeal } from '@foodlog/domain';
+import { isWeightHour, reminderMeal, weightReminder, type WeightReminder } from '@foodlog/domain';
 import type { PushSender, Repository, StoredPushDevice } from './ports.ts';
 
 type ReminderMeal = Exclude<Meal, 'snack'>;
@@ -35,8 +35,27 @@ export function reminderMessage(meal: ReminderMeal, locale: StoredPushDevice['lo
   return { title: COPY[locale].title, body: COPY[locale].body[meal], url: `/add?meal=${meal}` };
 }
 
+const WEIGHT_COPY: Record<StoredPushDevice['locale'], { title: string; body: Record<WeightReminder, string> }> = {
+  uk: {
+    title: 'Час зважитися',
+    body: { days: 'Ви не записували вагу вже 3 дні.', week: 'Ви не записували вагу вже тиждень або довше.' },
+  },
+  en: {
+    title: 'Time to weigh in',
+    body: { days: 'You haven’t logged your weight for 3 days.', week: 'You haven’t logged your weight for a week or more.' },
+  },
+  ru: {
+    title: 'Пора взвеситься',
+    body: { days: 'Вы не записывали вес уже 3 дня.', week: 'Вы не записывали вес уже неделю или дольше.' },
+  },
+};
+
+export function weightMessage(kind: WeightReminder, locale: StoredPushDevice['locale']): PushMessage {
+  return { title: WEIGHT_COPY[locale].title, body: WEIGHT_COPY[locale].body[kind], url: '/stats' };
+}
+
 export type ReminderDeps = {
-  repo: Pick<Repository, 'listPushDevices' | 'deletePushDevice'>;
+  repo: Pick<Repository, 'listPushDevices' | 'deletePushDevice' | 'latestWeight'>;
   sender: PushSender;
   now: Date;
 };
@@ -52,13 +71,19 @@ export async function runReminders({ repo, sender, now }: ReminderDeps) {
     if (!seen || seen.updatedAt < d.updatedAt) byEndpoint.set(d.endpoint, d);
   }
   const counts = { sent: 0, gone: 0, failed: 0 };
+  const push = async (d: StoredPushDevice, message: PushMessage) => {
+    const result = await sender.send(d, message);
+    if (result === 'gone') await repo.deletePushDevice(d.uid, d.endpoint);
+    counts[result] += 1;
+    return result;
+  };
   const remind = async (d: StoredPushDevice) => {
     try {
       const meal = reminderMeal(now, d.timeZone);
-      if (!meal || meal === 'snack') return;
-      const result = await sender.send(d, reminderMessage(meal, d.locale));
-      if (result === 'gone') await repo.deletePushDevice(d.uid, d.endpoint);
-      counts[result] += 1;
+      if (meal && meal !== 'snack' && (await push(d, reminderMessage(meal, d.locale))) === 'gone') return;
+      if (!isWeightHour(now, d.timeZone)) return;
+      const weight = weightReminder(now, d.timeZone, (await repo.latestWeight(d.uid))?.date ?? null);
+      if (weight) await push(d, weightMessage(weight, d.locale));
     } catch (err) {
       counts.failed += 1;
       console.error('reminder failed', err instanceof Error ? err.message : err);
