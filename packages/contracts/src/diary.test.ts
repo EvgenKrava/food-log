@@ -47,7 +47,7 @@ describe('DiaryDaySchema', () => {
       totals: zero,
       byMeal: { breakfast: zero, lunch: zero, dinner: zero, snack: zero },
       targets: null,
-      burned: null,
+      burned: { kcal: null, goalKcal: 400 },
     });
     expect(r.success).toBe(true);
   });

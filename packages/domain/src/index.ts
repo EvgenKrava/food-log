@@ -10,6 +10,5 @@ export * from './recents.ts';
 export * from './meal.ts';
 export * from './search-text.ts';
 export * from './plate.ts';
-export * from './burned.ts';
 export * from './reminders.ts';
 export * from './weight-news.ts';

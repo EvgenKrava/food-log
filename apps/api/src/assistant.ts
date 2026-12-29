@@ -236,7 +236,7 @@ async function describePerson(deps: AssistantDeps, date: IsoDate, codes: Codes):
       : 'The person has not filled in their profile, so there is no daily target.',
     describeWeight(newsOf(weights, weights.at(-1)?.date, profile)),
     describeTotals(day),
-    day.burned?.kcal ? `Active calories burned that day: ${n0(day.burned.kcal)} (the target already allows for activity).` : '',
+    day.burned.kcal ? `Active calories burned that day: ${n0(day.burned.kcal)} (the target already allows for activity).` : '',
     `Entries of ${date}:\n${day.entries.map(codes.describeEntry).join('\n') || 'none'}`,
     `Previous 7 days (days without records are left out):\n${days.join('\n') || 'no records'}`,
     `Foods this person ate recently:\n${recents.map(codes.describeFood).join('\n') || 'none'}`,

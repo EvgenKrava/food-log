@@ -71,7 +71,8 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-item .ot-row__sub { white-space: normal; }
 
 /* Burned calories */
-.fl-burned { --c: #f0144f; display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.fl-burned { --c: #f0144f; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; }
+.fl-burned__form { flex: 1 0 100%; display: flex; gap: 10px; }
 .fl-burned__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 18px; color: inherit; text-decoration: none; }
 .fl-burned__ring { flex: none; width: 76px; height: 76px; }
 .fl-burned__text { display: flex; flex-direction: column; min-width: 0; }
@@ -79,7 +80,6 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-week button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; border: 0; border-radius: var(--ot-r-md); background: none; font: inherit; font-size: 12px; font-weight: 800; color: var(--ot-mut); cursor: pointer; }
 .fl-week svg { width: 100%; max-width: 44px; }
 .fl-week .is-today { color: var(--ot-ink); background: var(--ot-surface-2); }
-.fl-setup ol { margin: 0; padding-left: 22px; list-style: decimal; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 21px; }
 /* Progress: the silhouette, the weight chart that moves it, the month of rings */
 .fl-body-hero .ot-hero__body { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .fl-body-hero .ot-hero__text { flex: 1 1 0; min-width: 0; align-self: center; padding-bottom: 26px; }

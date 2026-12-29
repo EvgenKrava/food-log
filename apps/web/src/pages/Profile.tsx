@@ -171,7 +171,7 @@ export function ProfilePage({ me }: { me: Me }) {
             <span className="ot-row__icon" style={{ ['--c' as string]: BURN_COLOR }}><Flame className="ot-icon" /></span>
             <span className="ot-row__body">
               <span className="ot-row__title">{tr('Спалені калорії')}</span>
-              <span className="ot-row__sub">{tr('Кільце руху з Apple Health')}</span>
+              <span className="ot-row__sub">{tr('Записуйте число з годинника чи «Фітнесу»')}</span>
             </span>
             <ChevronRight className="ot-icon ot-muted" />
           </a>

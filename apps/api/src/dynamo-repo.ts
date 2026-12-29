@@ -18,7 +18,6 @@ import type {
   ScanLimits,
   StoredActivity,
   StoredDish,
-  StoredHook,
   StoredPhoto,
   StoredProduct,
   StoredPushDevice,
@@ -367,23 +366,8 @@ export class DynamoRepository implements Repository {
     );
   }
 
-  getHook(tokenHash: string) {
-    return this.getItem<StoredHook>(`HOOK#${tokenHash}`, 'META');
-  }
-
-  async putHook(tokenHash: string, hook: StoredHook) {
-    await this.db.send(
-      new PutCommand({
-        TableName: this.table,
-        Item: { ...hook, pk: `HOOK#${tokenHash}`, sk: 'META', kind: 'hook' },
-      }),
-    );
-  }
-
-  async deleteHook(tokenHash: string) {
-    await this.db.send(
-      new DeleteCommand({ TableName: this.table, Key: { pk: `HOOK#${tokenHash}`, sk: 'META' } }),
-    );
+  async deleteBurned(uid: string, date: IsoDate) {
+    await this.db.send(new DeleteCommand({ TableName: this.table, Key: { pk: userPk(uid), sk: `BURNED#${date}` } }));
   }
 
   async deleteUserData(uid: string) {

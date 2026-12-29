@@ -1,5 +1,5 @@
 import type { AssistantMessage, BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
-import type { CatalogStatus, QuotaKind, Repository, ScanLimits, StoredActivity, StoredDish, StoredHook, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
+import type { CatalogStatus, QuotaKind, Repository, ScanLimits, StoredActivity, StoredDish, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
 
 /** In-memory Repository for tests and local development. */
 export class MemoryRepository implements Repository {
@@ -111,7 +111,6 @@ export class MemoryRepository implements Repository {
 
   readonly activity = new Map<string, StoredActivity>();
   readonly burned = new Map<string, { day: BurnedDay; expiresAt: number | undefined }>();
-  readonly hooks = new Map<string, StoredHook>();
 
   async getActivity(uid: string) {
     return this.activity.get(uid) ?? null;
@@ -131,14 +130,8 @@ export class MemoryRepository implements Repository {
   async putBurned(uid: string, day: BurnedDay, expiresAt: number | undefined) {
     this.burned.set(`${uid}#${day.date}`, { day, expiresAt });
   }
-  async getHook(tokenHash: string) {
-    return this.hooks.get(tokenHash) ?? null;
-  }
-  async putHook(tokenHash: string, hook: StoredHook) {
-    this.hooks.set(tokenHash, hook);
-  }
-  async deleteHook(tokenHash: string) {
-    this.hooks.delete(tokenHash);
+  async deleteBurned(uid: string, date: IsoDate) {
+    this.burned.delete(`${uid}#${date}`);
   }
 
   async deleteUserData(uid: string) {
