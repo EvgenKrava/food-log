@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import {
   BatchWriteCommand,
@@ -17,13 +18,16 @@ import type {
   StoredDish,
   StoredPhoto,
   StoredProduct,
+  StoredPushDevice,
 } from './ports.ts';
 
 // Single table (spec §7). Keys: pk/sk; gsi1 = barcode lookup; gsi2 = owner's items;
-// gsi3 = shared catalog (user items that are pending review or public). TTL attribute `ttl`.
+// gsi3 = shared catalog (user items that are pending review or public) and, under PUSH, reminder devices. TTL attribute `ttl`.
 const userPk = (uid: string) => `USER#${uid}`;
 const productPk = (id: string) => `PRODUCT#${id}`;
 const photoSk = (type: ItemType, itemId: string) => `PHOTO#${type}#${itemId}`;
+// Endpoints can be longer than a sort key is comfortable with, so the key holds a hash.
+const pushSk = (endpoint: string) => `PUSH#${createHash('sha256').update(endpoint).digest('hex').slice(0, 32)}`;
 
 type Item = Record<string, unknown>;
 
@@ -285,6 +289,40 @@ export class DynamoRepository implements Repository {
     await this.db.send(
       new DeleteCommand({ TableName: this.table, Key: { pk: userPk(uid), sk: photoSk(type, itemId) } }),
     );
+  }
+
+  async putPushDevice(device: StoredPushDevice, expiresAt: number) {
+    const sk = pushSk(device.endpoint);
+    await this.db.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: {
+          ...device,
+          pk: userPk(device.uid),
+          sk,
+          kind: 'push',
+          gsi3pk: 'PUSH',
+          gsi3sk: `${device.uid}#${sk}`,
+          ttl: expiresAt,
+        },
+      }),
+    );
+  }
+
+  async deletePushDevice(uid: string, endpoint: string) {
+    await this.db.send(
+      new DeleteCommand({ TableName: this.table, Key: { pk: userPk(uid), sk: pushSk(endpoint) } }),
+    );
+  }
+
+  async listPushDevices(now: number) {
+    const items = await this.queryAll({
+      IndexName: 'gsi3',
+      KeyConditionExpression: 'gsi3pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'PUSH' },
+    });
+    // DynamoDB removes expired rows up to a few days late.
+    return items.filter((i) => Number(i.ttl) > now).map((i) => strip<StoredPushDevice>(i, KEY_ATTRS));
   }
 
   async deleteUserData(uid: string) {

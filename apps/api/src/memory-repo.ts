@@ -1,5 +1,5 @@
 import type { DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
-import type { CatalogStatus, Repository, ScanLimits, StoredDish, StoredPhoto, StoredProduct } from './ports.ts';
+import type { CatalogStatus, Repository, ScanLimits, StoredDish, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
 
 /** In-memory Repository for tests and local development. */
 export class MemoryRepository implements Repository {
@@ -98,8 +98,19 @@ export class MemoryRepository implements Repository {
     this.weights.delete(`${uid}#${date}`);
   }
 
+  readonly pushDevices = new Map<string, { device: StoredPushDevice; expiresAt: number }>();
+  async putPushDevice(device: StoredPushDevice, expiresAt: number) {
+    this.pushDevices.set(`${device.uid}#${device.endpoint}`, { device, expiresAt });
+  }
+  async deletePushDevice(uid: string, endpoint: string) {
+    this.pushDevices.delete(`${uid}#${endpoint}`);
+  }
+  async listPushDevices(now: number) {
+    return [...this.pushDevices.values()].filter((d) => d.expiresAt > now).map((d) => d.device);
+  }
+
   async deleteUserData(uid: string) {
-    for (const map of [this.entries, this.weights, this.photos]) {
+    for (const map of [this.entries, this.weights, this.photos, this.pushDevices]) {
       for (const k of [...map.keys()]) if (k.startsWith(`${uid}#`)) map.delete(k);
     }
     this.profiles.delete(uid);

@@ -41,6 +41,11 @@ data "aws_iam_policy_document" "api" {
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/onlytools/plans/limits"]
   }
+  # Push (VAPID) keys, created once by scripts/ensure-push-keys.mjs.
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter${local.push_keys_param}"]
+  }
   # Item photos: presigned uploads to uploads/, copied to photos/ on attach.
   statement {
     actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
@@ -88,6 +93,7 @@ resource "aws_lambda_function" "api" {
       PAYMENTS_ENABLED  = tostring(var.payments_enabled)
       PHOTO_BUCKET      = aws_s3_bucket.photos.bucket
       PUBLIC_URL        = local.app_url
+      PUSH_KEYS_PARAM   = local.push_keys_param
     }
   }
   depends_on = [aws_cloudwatch_log_group.api]
