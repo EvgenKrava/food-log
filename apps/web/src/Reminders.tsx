@@ -25,7 +25,7 @@ export function RemindersCard() {
       <label className="flex items-center justify-between gap-3">
         <span className="flex flex-col">
           <span className="ot-h3">{tr('Нагадування')}</span>
-          <span className="ot-hint">{tr('О 9:00, 14:00 і 19:00 нагадаємо записати їжу. Лише на цьому пристрої.')}</span>
+          <span className="ot-hint">{tr('О 9:00, 14:00 і 19:00 нагадаємо записати їжу, а якщо вага не записана 3 дні чи тиждень, то й про неї. Лише на цьому пристрої.')}</span>
         </span>
         <input
           type="checkbox"
