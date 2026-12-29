@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
-import { TOOLS, languageOf } from './assistant.ts';
+import { TOOLS, claimsChange, languageOf, onlyRemoves, wrongLanguage } from './assistant.ts';
 import type { BedrockRuntimeClient, ContentBlock } from '@aws-sdk/client-bedrock-runtime';
 import { BedrockChatModel, fromBedrock } from './chat-model.ts';
 import { MemoryRepository } from './memory-repo.ts';
@@ -152,7 +152,52 @@ describe('assistant', () => {
     const { messages } = model.seen[2] as ChatRequest;
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user']);
     expect(messages[1]?.content[0]).toMatchObject({ type: 'call', name: 'log_food' });
-    expect(messages.at(-1)?.content).toEqual([{ type: 'text', text: 'скільки лишилось?' }]);
+    expect(messages.at(-1)?.content).toEqual([{ type: 'text', text: 'скільки лишилось?\n\n(Reply in Ukrainian.)' }]);
+  });
+
+  it('names the language of the message, and keeps the note out of the saved chat', async () => {
+    const { model, ask, call } = setup();
+    model.script = [say('Творог, 200 г.')];
+    await ask('что мне съесть на ужин?');
+    expect(model.seen[0]?.messages.at(-1)?.content).toEqual([
+      { type: 'text', text: 'что мне съесть на ужин?\n\n(Reply in Russian.)' },
+    ]);
+    expect((await call('GET', '/assistant/messages')).body.messages[0].text).toBe('что мне съесть на ужин?');
+  });
+
+  it('reminds the model when it only claims to have recorded food', async () => {
+    const { model, ask, call } = setup();
+    model.script = [say('Записав! Залишилось 1 099 ккал.'), use('log_food', { items: [RICE] }), say('Записав рис.')];
+    const res = await ask('я щойно поїв 200 г рису');
+    expect(res.body.messages[1]).toMatchObject({ text: 'Записав рис.', actions: [{ kind: 'food_added' }] });
+    expect((await call('GET', '/diary/2026-12-29')).body.entries).toHaveLength(1);
+  });
+
+  it('says honestly that nothing was saved when the model keeps claiming it', async () => {
+    const { model, ask } = setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    model.script = [say('Записав!'), say('Записав!'), say('Готово, додано.')];
+    const [, reply] = (await ask('я щойно поїв 200 г рису')).body.messages;
+    expect(reply.text).toMatch(/^Не вдалося це записати/);
+    expect(reply.actions).toEqual([]);
+  });
+
+  it('does not record food when asked only to remove it', async () => {
+    const { model, ask, call } = setup();
+    model.script = [use('log_food', { items: [RICE] }), say('ok')];
+    await ask('рис');
+    model.script = [use('log_food', { items: [RICE] }), use('remove_entry', { entry: 'e1' }), say('Видалив рис.')];
+    expect((await ask('видали рис')).body.messages[1].actions).toMatchObject([{ kind: 'food_removed' }]);
+    expect((await call('GET', '/diary/2026-12-29')).body.entries).toEqual([]);
+  });
+
+  it('translates an answer that came in the wrong language', async () => {
+    const { model, ask } = setup();
+    model.script = [say('На вечерю, щоб добрати білок, їж сир і рибу.'), say('На ужин ешь творог и рыбу.')];
+    expect((await ask('что мне съесть на ужин?')).body.messages[1].text).toBe('На ужин ешь творог и рыбу.');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    model.script = [say('На вечерю, щоб добрати білок, їж сир і рибу.')];
+    expect((await ask('что мне съесть на ужин?')).body.messages[1].text).toContain('На вечерю');
   });
 
   it('still tells about saved food when the model fails afterwards', async () => {
@@ -229,6 +274,44 @@ describe('weight note', () => {
     const res = await call('POST', '/assistant/weight', { date: '2026-12-29' });
     expect(res.body.messages[0].text).toBe('80 кг записано. Це перша точка, від неї й рахуватимемо.');
   });
+});
+
+describe('claimsChange', () => {
+  it.each([
+    ['Записав! Ти сьогодні з’їв рис.', 'поїв рису', true],
+    ['Готово, додано на обід.', 'поїв рису', true],
+    ['Записал на обед.', 'поел риса', true],
+    ['Done, I logged it.', 'I ate rice', true],
+    ['Сьогодні записано 480 ккал.', 'що записано сьогодні?', false],
+    ['Ти вже записав два яйця.', 'поїв яйця', false],
+    ['Я ще нічого не записав.', 'поїв', false],
+    ['Скільки грамів рису було?', 'поїв рису', false],
+  ])('%s: %s', (reply, message, claims) => expect(claimsChange(reply, message)).toBe(claims));
+});
+
+describe('wrongLanguage', () => {
+  it('tolerates a food name but not a whole answer', () => {
+    expect(wrongLanguage('Осталось немного: «філе з овочами».', 'ru')).toBe(false);
+    expect(wrongLanguage('На вечерю, щоб добрати білок, їж сир і рибу.', 'ru')).toBe(true);
+    expect(wrongLanguage('На вечерю їж сир.', 'uk')).toBe(false);
+    expect(wrongLanguage('Ты уже съел рыбу, это хорошо.', 'uk')).toBe(true);
+    expect(wrongLanguage('Eat fish.', 'en')).toBe(false);
+  });
+});
+
+describe('onlyRemoves', () => {
+  it.each([
+    ['видали каву', true],
+    ['Прибери, будь ласка, рис з обіду', true],
+    ['удали кофе', true],
+    ['remove the coffee', true],
+    ['видали каву, я пив чай', false],
+    ['убери рис и запиши гречку', false],
+    ['видали рис, додай гречку', false],
+    ['remove the coffee, I had tea', false],
+    ['я з’їв рис', false],
+    ['поїв рису', false],
+  ])('%s: %s', (text, only) => expect(onlyRemoves(text)).toBe(only));
 });
 
 describe('languageOf', () => {
