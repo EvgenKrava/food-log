@@ -693,66 +693,41 @@ describe('payments paused', () => {
 });
 
 describe('burned calories', () => {
-  const connect = async (call: ReturnType<typeof setup>['call']) =>
-    (await call('POST', '/activity/connect', { timeZone: 'Europe/Kyiv' })).body.token as string;
+  const day = '/burned/2026-11-18';
+  const burned = async (call: ReturnType<typeof setup>['call']) => (await call('GET', '/diary/2026-11-18')).body.burned;
 
-  it('shows no ring until the phone is connected', async () => {
-    const { call } = setup();
-    expect((await call('GET', '/diary/2026-11-18')).body.burned).toBeNull();
-    await connect(call);
-    expect((await call('GET', '/diary/2026-11-18')).body.burned).toEqual({ kcal: null, goalKcal: 400, updatedAt: null });
-  });
-
-  it('takes the day’s total from the shortcut without a sign-in', async () => {
-    const { call, as, repo } = setup();
-    const token = await connect(call);
-    expect([...repo.hooks.keys()]).not.toContain(token);
-    as(null);
-    expect((await call('POST', `/burned/${token}`, { kcal: '312,4' })).status).toBe(200);
-    await call('POST', `/burned/${token}`, { kcal: 420 });
-    as(ALICE);
-    expect((await call('GET', '/diary/2026-11-18')).body.burned).toMatchObject({ kcal: 420, goalKcal: 400 });
+  it('keeps the number typed in for a day, replaces it and removes it', async () => {
+    const { call, as } = setup();
+    expect(await burned(call)).toEqual({ kcal: null, goalKcal: 400 });
+    expect((await call('PUT', day, { kcal: 312 })).status).toBe(200);
+    await call('PUT', day, { kcal: 420 });
+    expect(await burned(call)).toEqual({ kcal: 420, goalKcal: 400 });
     expect((await call('GET', '/activity?from=2026-11-12&to=2026-11-18')).body.days).toHaveLength(1);
     as(BOB);
-    expect((await call('GET', '/activity?from=2026-11-12&to=2026-11-18')).body).toEqual({ connected: false, goalKcal: 400, days: [] });
+    expect((await call('GET', '/activity?from=2026-11-12&to=2026-11-18')).body).toEqual({ goalKcal: 400, days: [] });
+    as(ALICE);
+    expect((await call('DELETE', day)).status).toBe(204);
+    expect((await burned(call)).kcal).toBeNull();
   });
 
-  it('keeps the day when a locked phone sends zero or nothing', async () => {
+  it('rejects a number no one burns in a day', async () => {
     const { call } = setup();
-    const token = await connect(call);
-    await call('POST', `/burned/${token}`, { kcal: 420 });
-    expect((await call('POST', `/burned/${token}`, { kcal: 0 })).body.kcal).toBe(420);
-    expect((await call('POST', `/burned/${token}`, { kcal: '' })).status).toBe(400);
-    expect((await call('GET', '/diary/2026-11-18')).body.burned.kcal).toBe(420);
+    for (const kcal of [-1, 10_001, 12.5, '420', null]) expect((await call('PUT', day, { kcal })).status).toBe(400);
   });
 
-  it('rejects a wrong, replaced or disconnected key, and a key after the data is deleted', async () => {
+  it('keeps the goal and forgets the days with the rest of the data', async () => {
     const { call, repo } = setup();
-    const send = async (t: string) => (await call('POST', `/burned/${t}`, { kcal: 1 })).status;
-    expect(await send('nope')).toBe(404);
-    const first = await connect(call);
-    const second = await connect(call);
-    expect(await send(first)).toBe(404);
-    expect(await send(second)).toBe(200);
-    await call('DELETE', '/activity/connect');
-    expect(await send(second)).toBe(404);
-    const third = await connect(call);
+    expect((await call('PUT', '/activity/goal', { goalKcal: 550 })).status).toBe(200);
+    expect((await call('PUT', '/activity/goal', { goalKcal: 5 })).status).toBe(400);
+    await call('PUT', day, { kcal: 420 });
+    expect(await burned(call)).toEqual({ kcal: 420, goalKcal: 550 });
     await call('DELETE', '/me');
-    expect(await send(third)).toBe(404);
     expect(repo.burned.size).toBe(0);
   });
 
-  it('keeps the goal across a new key', async () => {
-    const { call } = setup();
-    expect((await call('PUT', '/activity/goal', { goalKcal: 550 })).status).toBe(200);
-    expect((await call('PUT', '/activity/goal', { goalKcal: 5 })).status).toBe(400);
-    await connect(call);
-    expect((await call('GET', '/diary/2026-11-18')).body.burned.goalKcal).toBe(550);
-  });
-
-  it('opens nothing else without a sign-in', async () => {
+  it('has no way in without a sign-in', async () => {
     const { call } = setup(null);
-    expect((await call('GET', '/burned/x')).status).toBe(401);
-    expect((await call('POST', '/activity/connect', { timeZone: 'UTC' })).status).toBe(401);
+    expect((await call('PUT', day, { kcal: 1 })).status).toBe(401);
+    expect((await call('POST', `/burned/${'a'.repeat(32)}`, { kcal: 1 })).status).toBe(401);
   });
 });

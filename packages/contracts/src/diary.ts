@@ -51,6 +51,6 @@ export const DiaryDaySchema = z.object({
   byMeal: MealTotalsSchema,
   targets: TargetsSchema.nullable(),
   /** Active calories from the phone; null when the person has not connected it. */
-  burned: DayBurnedSchema.nullable(),
+  burned: DayBurnedSchema,
 });
 export type DiaryDay = z.infer<typeof DiaryDaySchema>;

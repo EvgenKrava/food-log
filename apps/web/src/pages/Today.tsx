@@ -35,7 +35,7 @@ export function TodayPage() {
             <div className="ot-col">
               <AskRow />
               <Macros totals={data.totals} targets={t} />
-              {data.burned && <BurnedCard burned={data.burned} today={date === localDate()} />}
+              <BurnedCard key={date} date={date} burned={data.burned} />
               {!t && (
                 <a className="ot-row" href="/profile" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
                   <span className="ot-row__icon"><Target className="ot-icon" /></span>
