@@ -73,6 +73,11 @@ export function languageOf(text: string): Locale | null {
   if (/[а-я]/i.test(text)) return /(^|[^а-я])(что|как|мне|съел\p{L}*|поел\p{L}*|сегодня|завтрак\p{L}*|обед\p{L}*|ужин\p{L}*|или|сколько|и)(?![а-я])/iu.test(text) ? 'ru' : null;
   return /[a-z]{2,}[^a-z]+[a-z]{2,}/i.test(text) ? 'en' : null;
 }
+const NOT_SAVED: Record<Locale, string> = {
+  uk: 'Не вдалося це записати, у щоденнику нічого не змінилося. Надішліть, будь ласка, ще раз.',
+  en: 'I could not record this, and nothing in the diary has changed. Please send it again.',
+  ru: 'Не получилось это записать, в дневнике ничего не изменилось. Отправьте, пожалуйста, ещё раз.',
+};
 const DONE: Record<Locale, string> = { uk: 'Готово, записано.', en: 'Done, saved.', ru: 'Готово, записано.' };
 
 // ---- what the model may call ----
@@ -378,7 +383,9 @@ function toolbox(deps: AssistantDeps, req: Request, codes: Codes) {
       const { kg } = PutWeightRequestSchema.parse({ kg: Math.round(input.kg * 10) / 10 });
       await deps.saveWeight({ date, kg });
       const [weights, profile] = await Promise.all([deps.weights(addDays(date, -WEIGHT_DAYS), date), deps.profile()]);
-      return { text: `Saved. ${describeWeight(newsOf(weights, date, profile))}`, actions: [{ kind: 'weight_saved', date, kg }] };
+      const news = newsOf(weights, date, profile);
+      const note = news && weightNote(news, languageOf(req.text) ?? req.language);
+      return { text: `Saved. ${describeWeight(news)}\nStart your reply with exactly this text, then add one piece of advice without repeating the numbers: "${note ?? ''}"`, actions: [{ kind: 'weight_saved', date, kg }] };
     },
   };
 
@@ -434,8 +441,53 @@ export function replay(history: readonly AssistantMessage[]): ChatMessage[] {
   return out;
 }
 
+const FIRST_PERSON =
+  'записав|записала|додав|додала|зберіг|зберегла|виправив|виправила|видалив|видалила|змінив|змінила|оновив|оновила|записал|добавил|добавила|сохранил|сохранила|исправил|исправила|удалил|удалила|изменил|изменила|обновил|обновила';
+const DONE_FORMS =
+  'записано|додано|збережено|виправлено|видалено|змінено|оновлено|добавлено|сохранено|исправлено|удалено|изменено|обновлено|recorded|logged|added|saved|removed|deleted|updated|changed|corrected';
+const word = (forms: string) => new RegExp(`(?<!\\p{L})(?:${forms})(?!\\p{L})`, 'giu');
+const NOT_ITS_OWN = /(?<!\p{L})(?:ти|ви|ты|вы|you|не|not|нічого|ничего|nothing)\s+(?:\p{L}+\s+)?$/iu;
+
+/**
+ * Whether a reply says that something was written to the diary. Small models at times say so without
+ * calling a tool. In an answer to a question "записано" usually describes the diary, so only "I saved" counts.
+ */
+export function claimsChange(reply: string, message: string): boolean {
+  const claims = word(message.includes('?') ? FIRST_PERSON : `${FIRST_PERSON}|${DONE_FORMS}`);
+  return [...reply.matchAll(claims)].some((m) => !NOT_ITS_OWN.test(reply.slice(0, m.index)));
+}
+
+/** Whether a reply came out in another language than it should; a food name or two does not count. */
+export function wrongLanguage(reply: string, wanted: Locale): boolean {
+  const count = (letters: RegExp) => reply.match(letters)?.length ?? 0;
+  if (wanted === 'ru') return count(/[іїєґ]/gi) >= 3;
+  if (wanted === 'uk') return count(/[ыэъё]/gi) >= 3;
+  return count(/[а-яіїєґ]/gi) > count(/[a-z]/gi);
+}
+
 const textOf = (blocks: readonly ChatBlock[]) =>
   blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').replaceAll('**', '').trim();
+
+const REMINDERS_MAX = 2;
+const REMINDER =
+  '(Automatic check: you called no tool, so NOTHING is recorded or changed. If I asked for that or told you what I ate or weigh, call the tool now. Otherwise answer again without saying that anything was recorded.)';
+
+/** The text itself when translating fails: an answer in the wrong language beats none. */
+async function translate(model: ChatModel, text: string, locale: Locale, signal: AbortSignal): Promise<string> {
+  try {
+    const blocks = await model.reply({
+      system: `Translate the message into ${LANGUAGE[locale]}, food names included. Keep every number and the tone. Return only the translation.`,
+      messages: [{ role: 'user', content: [{ type: 'text', text }] }],
+      tools: [],
+      maxTokens: 1500,
+      signal,
+    });
+    return textOf(blocks) || text;
+  } catch (err) {
+    console.error('assistant translation failed', err);
+    return text;
+  }
+}
 
 /** Answers one message, recording what it asks to record. Reports every change that was really made. */
 export async function askAssistant(
@@ -451,20 +503,31 @@ export async function askAssistant(
   if (messages.at(-1)?.role === 'user') messages.pop();
   // The language is named next to the message itself: from the system prompt alone the model keeps to the
   // language of the earlier chat.
-  const language = LANGUAGE[languageOf(req.text) ?? req.language];
+  const locale = languageOf(req.text) ?? req.language;
   messages.push({
     role: 'user',
-    content: [{ type: 'text', text: `${req.text}\n\n(Reply in ${language}.)` }],
+    content: [{ type: 'text', text: `${req.text}\n\n(Reply in ${LANGUAGE[locale]}.)` }],
   });
 
   const actions: AssistantAction[] = [];
   let text = '';
+  let reminders = 0;
   try {
     for (let round = 0; round < ROUNDS_MAX; round++) {
       const blocks = await deps.model.reply({ system, messages, tools: TOOLS, maxTokens: 1500, signal });
       text = textOf(blocks);
       const calls = blocks.filter((b) => b.type === 'call');
-      if (calls.length === 0) break;
+      if (calls.length === 0) {
+        if (actions.length > 0 || !claimsChange(text, req.text)) break;
+        if (reminders === REMINDERS_MAX) {
+          console.warn('assistant claimed a change it did not make');
+          text = NOT_SAVED[locale];
+          break;
+        }
+        reminders += 1;
+        messages.push({ role: 'assistant', content: blocks }, { role: 'user', content: [{ type: 'text', text: REMINDER }] });
+        continue;
+      }
       messages.push({ role: 'assistant', content: blocks });
       const results: ChatBlock[] = [];
       // One after another: two foods of the same name must not create the product twice.
@@ -476,6 +539,7 @@ export async function askAssistant(
       messages.push({ role: 'user', content: results });
       text = '';
     }
+    if (wrongLanguage(text, locale)) text = await translate(deps.model, text, locale, signal);
   } catch (err) {
     console.error('assistant failed', err);
     // Food already recorded must not look lost: the person would send it again and get it twice.
@@ -483,7 +547,7 @@ export async function askAssistant(
     text = '';
   }
   if (!text && actions.length === 0) throw new DomainError('UPSTREAM_UNAVAILABLE', 'assistant gave no answer');
-  return { text: text || DONE[languageOf(req.text) ?? req.language], actions };
+  return { text: text || DONE[locale], actions };
 }
 
 /** Reacts to a saved weight: exact numbers first, then a line of advice when the model is available. */
