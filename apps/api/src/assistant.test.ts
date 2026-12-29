@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
-import { TOOLS, claimsChange, languageOf, wrongLanguage } from './assistant.ts';
+import { TOOLS, claimsChange, languageOf, onlyRemoves, wrongLanguage } from './assistant.ts';
 import type { BedrockRuntimeClient, ContentBlock } from '@aws-sdk/client-bedrock-runtime';
 import { BedrockChatModel, fromBedrock } from './chat-model.ts';
 import { MemoryRepository } from './memory-repo.ts';
@@ -182,6 +182,15 @@ describe('assistant', () => {
     expect(reply.actions).toEqual([]);
   });
 
+  it('does not record food when asked only to remove it', async () => {
+    const { model, ask, call } = setup();
+    model.script = [use('log_food', { items: [RICE] }), say('ok')];
+    await ask('рис');
+    model.script = [use('log_food', { items: [RICE] }), use('remove_entry', { entry: 'e1' }), say('Видалив рис.')];
+    expect((await ask('видали рис')).body.messages[1].actions).toMatchObject([{ kind: 'food_removed' }]);
+    expect((await call('GET', '/diary/2026-12-29')).body.entries).toEqual([]);
+  });
+
   it('translates an answer that came in the wrong language', async () => {
     const { model, ask } = setup();
     model.script = [say('На вечерю, щоб добрати білок, їж сир і рибу.'), say('На ужин ешь творог и рыбу.')];
@@ -288,6 +297,21 @@ describe('wrongLanguage', () => {
     expect(wrongLanguage('Ты уже съел рыбу, это хорошо.', 'uk')).toBe(true);
     expect(wrongLanguage('Eat fish.', 'en')).toBe(false);
   });
+});
+
+describe('onlyRemoves', () => {
+  it.each([
+    ['видали каву', true],
+    ['Прибери, будь ласка, рис з обіду', true],
+    ['удали кофе', true],
+    ['remove the coffee', true],
+    ['видали каву, я пив чай', false],
+    ['убери рис и запиши гречку', false],
+    ['видали рис, додай гречку', false],
+    ['remove the coffee, I had tea', false],
+    ['я з’їв рис', false],
+    ['поїв рису', false],
+  ])('%s: %s', (text, only) => expect(onlyRemoves(text)).toBe(only));
 });
 
 describe('languageOf', () => {

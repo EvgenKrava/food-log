@@ -301,6 +301,8 @@ function toolbox(deps: AssistantDeps, req: Request, codes: Codes) {
 
   const run = {
     async log_food(input: z.output<typeof INPUTS.log_food>): Promise<Outcome> {
+      if (onlyRemoves(req.text))
+        refuse('The person asked to REMOVE food, not to record it. Call remove_entry with the code of that entry.');
       const date = readDate(input.date);
       const meal = input.meal ?? defaultMealForHour(Number(req.time.slice(0, 2)));
       if (input.items.length === 0 || input.items.length > PLATE_ITEMS_MAX)
@@ -456,6 +458,13 @@ export function claimsChange(reply: string, message: string): boolean {
   const claims = word(message.includes('?') ? FIRST_PERSON : `${FIRST_PERSON}|${DONE_FORMS}`);
   return [...reply.matchAll(claims)].some((m) => !NOT_ITS_OWN.test(reply.slice(0, m.index)));
 }
+
+const REMOVES = /(?<!\p{L})(?:видал|прибер|забер|скасу|відмін|зітри|удал|убер|убра|отмен|сотри|delete|remove|undo)/iu;
+const EATS_OR_ADDS =
+  /(?<!\p{L})(?:(?:з[’'ʼ]?|по|на)?ї[вл]|випи|пи[влт]|съел|поел|ел(?:а|и)?(?!\p{L})|выпи|дода|запиш|добав|замі[сн]|вмест|замен|ate(?!\p{L})|drank|had(?!\p{L})|add(?!\p{L})|log(?!\p{L})|instead|replace)/iu;
+
+/** "Remove the coffee" and nothing about eating: recording food would be the model's mistake. */
+export const onlyRemoves = (message: string) => REMOVES.test(message) && !EATS_OR_ADDS.test(message);
 
 /** Whether a reply came out in another language than it should; a food name or two does not count. */
 export function wrongLanguage(reply: string, wanted: Locale): boolean {
