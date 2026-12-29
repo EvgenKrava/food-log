@@ -8,7 +8,7 @@ import type { ChatBlock, ChatMessage, ChatModel, ChatRequest } from './ports.ts'
 
 // Any Bedrock model that supports tools in Converse fits here; ASSISTANT_MODEL switches it without
 // a code change, so nothing below may rely on one vendor's options.
-export const DEFAULT_ASSISTANT_MODEL = 'global.anthropic.claude-haiku-4-5-20251001-v1:0';
+export const DEFAULT_ASSISTANT_MODEL = 'deepseek.v3.2';
 
 // The SDK's own name for "any JSON value".
 type Json = NonNullable<ContentBlock.ToolUseMember['toolUse']['input']>;
@@ -30,13 +30,17 @@ const toBedrock = (m: ChatMessage): Message => ({
   }),
 });
 
+/** DeepSeek at times writes its own tool-call markup into the text; everything from it on is not for people. */
+const LEAKED_CALL = /<[｜|]DSML[\s\S]*$/;
+const leaked = (content: readonly ContentBlock[]) => content.some((b) => b.text !== undefined && LEAKED_CALL.test(b.text));
+
 /** Keeps text and tool calls; reasoning blocks some models put first are dropped. */
 export function fromBedrock(content: readonly ContentBlock[]): ChatBlock[] {
   return content.flatMap((b): ChatBlock[] => {
     if (b.toolUse?.toolUseId && b.toolUse.name)
       return [{ type: 'call', id: b.toolUse.toolUseId, name: b.toolUse.name, input: b.toolUse.input }];
     if (b.text === undefined) return [];
-    const text = b.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    const text = b.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(LEAKED_CALL, '').trim();
     return text ? [{ type: 'text', text }] : [];
   });
 }
@@ -51,7 +55,17 @@ export class BedrockChatModel implements ChatModel {
     this.client = client ?? new BedrockRuntimeClient({ maxAttempts: 2 });
   }
 
-  async reply({ system, messages, tools, maxTokens, signal }: ChatRequest): Promise<ChatBlock[]> {
+  async reply(request: ChatRequest): Promise<ChatBlock[]> {
+    let content = await this.converse(request);
+    // The call ended up in the text only, so nothing would be recorded while the text may say it was.
+    if (leaked(content) && !content.some((b) => b.toolUse)) {
+      content = await this.converse(request);
+      if (leaked(content) && !content.some((b) => b.toolUse)) throw new Error('the model wrote a tool call as text');
+    }
+    return fromBedrock(content);
+  }
+
+  private async converse({ system, messages, tools, maxTokens, signal }: ChatRequest): Promise<ContentBlock[]> {
     const res = await this.client.send(
       new ConverseCommand({
         modelId: this.model,
@@ -75,6 +89,6 @@ export class BedrockChatModel implements ChatModel {
       { abortSignal: signal },
     );
     console.log('assistant tokens', JSON.stringify({ model: this.model, in: res.usage?.inputTokens, out: res.usage?.outputTokens }));
-    return fromBedrock(res.output?.message?.content ?? []);
+    return res.output?.message?.content ?? [];
   }
 }

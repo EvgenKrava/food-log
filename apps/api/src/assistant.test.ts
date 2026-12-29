@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
-import { TOOLS } from './assistant.ts';
-import { fromBedrock } from './chat-model.ts';
+import { TOOLS, languageOf } from './assistant.ts';
+import type { BedrockRuntimeClient, ContentBlock } from '@aws-sdk/client-bedrock-runtime';
+import { BedrockChatModel, fromBedrock } from './chat-model.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import type { ChatBlock, ChatModel, ChatRequest } from './ports.ts';
 
@@ -230,7 +231,41 @@ describe('weight note', () => {
   });
 });
 
+describe('languageOf', () => {
+  it.each([
+    ['я щойно поїв рису', 'uk'],
+    ['что мне съесть на ужин?', 'ru'],
+    ['сколько осталось', 'ru'],
+    ['200 г рису', null],
+    ['вага 82,4', null],
+    ['what should I eat?', 'en'],
+    ['ok', null],
+    ['82,4', null],
+  ])('%s: %s', (text, language) => expect(languageOf(text)).toBe(language));
+});
+
 describe('model adapter', () => {
+  const LEAK: ContentBlock = { text: 'Записую.\n<｜DSML｜function_calls>\n<｜DSML｜invoke name="log_food">' };
+  const CALL: ContentBlock = { toolUse: { toolUseId: 'a', name: 'log_food', input: {} } };
+  const answering = (...answers: ContentBlock[][]) => {
+    const send = vi.fn(async () => ({ output: { message: { content: answers.shift() } } }));
+    const model = new BedrockChatModel('m', { send } as unknown as BedrockRuntimeClient);
+    const reply = () => model.reply({ system: '', messages: [], tools: TOOLS, maxTokens: 10, signal: AbortSignal.timeout(1000) });
+    return { send, reply };
+  };
+
+  it('cuts tool markup leaked into the text', async () => {
+    const { send, reply } = answering([LEAK, CALL]);
+    expect(await reply()).toEqual([{ type: 'text', text: 'Записую.' }, { type: 'call', id: 'a', name: 'log_food', input: {} }]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when the call leaked into the text only, and gives up after that', async () => {
+    const good = answering([LEAK], [CALL]);
+    expect(await good.reply()).toHaveLength(1);
+    await expect(answering([LEAK], [LEAK]).reply()).rejects.toThrow('as text');
+  });
+
   it('drops reasoning and keeps text and calls', () => {
     expect(
       fromBedrock([

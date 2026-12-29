@@ -40,5 +40,5 @@ variable "payments_enabled" {
 variable "assistant_model" {
   description = "Bedrock model id or inference profile of the assistant chat; it must support tools in Converse."
   type        = string
-  default     = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+  default     = "deepseek.v3.2"
 }
