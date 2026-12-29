@@ -10,12 +10,14 @@ import {
   type QueryCommandInput,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
+import type { BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
 import type {
   CatalogStatus,
   Repository,
   ScanLimits,
+  StoredActivity,
   StoredDish,
+  StoredHook,
   StoredPhoto,
   StoredProduct,
   StoredPushDevice,
@@ -323,6 +325,64 @@ export class DynamoRepository implements Repository {
     });
     // DynamoDB removes expired rows up to a few days late.
     return items.filter((i) => Number(i.ttl) > now).map((i) => strip<StoredPushDevice>(i, KEY_ATTRS));
+  }
+
+  private async getItem<T>(pk: string, sk: string): Promise<T | null> {
+    const res = await this.db.send(new GetCommand({ TableName: this.table, Key: { pk, sk } }));
+    return res.Item ? strip<T>(res.Item, KEY_ATTRS) : null;
+  }
+
+  getActivity(uid: string) {
+    return this.getItem<StoredActivity>(userPk(uid), 'ACTIVITY');
+  }
+
+  async putActivity(uid: string, activity: StoredActivity) {
+    await this.db.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...activity, pk: userPk(uid), sk: 'ACTIVITY', kind: 'activity' },
+      }),
+    );
+  }
+
+  getBurned(uid: string, date: IsoDate) {
+    return this.getItem<BurnedDay>(userPk(uid), `BURNED#${date}`);
+  }
+
+  async listBurned(uid: string, from: IsoDate, to: IsoDate) {
+    const items = await this.queryAll({
+      KeyConditionExpression: 'pk = :pk AND sk BETWEEN :a AND :b',
+      ExpressionAttributeValues: { ':pk': userPk(uid), ':a': `BURNED#${from}`, ':b': `BURNED#${to}` },
+    });
+    return items.map((i) => strip<BurnedDay>(i, KEY_ATTRS));
+  }
+
+  async putBurned(uid: string, day: BurnedDay, expiresAt: number | undefined) {
+    await this.db.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...day, pk: userPk(uid), sk: `BURNED#${day.date}`, kind: 'burned', ttl: expiresAt },
+      }),
+    );
+  }
+
+  getHook(tokenHash: string) {
+    return this.getItem<StoredHook>(`HOOK#${tokenHash}`, 'META');
+  }
+
+  async putHook(tokenHash: string, hook: StoredHook) {
+    await this.db.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...hook, pk: `HOOK#${tokenHash}`, sk: 'META', kind: 'hook' },
+      }),
+    );
+  }
+
+  async deleteHook(tokenHash: string) {
+    await this.db.send(
+      new DeleteCommand({ TableName: this.table, Key: { pk: `HOOK#${tokenHash}`, sk: 'META' } }),
+    );
   }
 
   async deleteUserData(uid: string) {

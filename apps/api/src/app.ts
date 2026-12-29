@@ -1,7 +1,17 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ulid } from 'ulid';
 import {
+  ActivityQuerySchema,
+  ActivityTokenSchema,
+  ConnectActivityRequestSchema,
+  MOVE_GOAL_DEFAULT,
+  PutMoveGoalRequestSchema,
+  type ActivityResponse,
+  type BurnedDay,
+  type ConnectActivityResponse,
+  type DiaryDay,
   AttachPhotoRequestSchema,
   PHOTOS_PER_USER_MAX,
   type ItemType,
@@ -53,6 +63,8 @@ import {
   type ModerationEvent,
   computeDish,
   computeTargets,
+  dateInZone,
+  readBurnedKcal,
   deriveRecents,
   initialModerationState,
   matchesAllPrefixes,
@@ -118,6 +130,9 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!r.success) fail('VALIDATION', 'Invalid request', z.treeifyError(r.error));
   return (r as { data: T }).data;
 }
+
+/** Shortcut keys are 192 random bits, so a plain hash is enough to keep them out of the table. */
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 const offId = (barcode: string) => `off-${barcode}`;
 
@@ -227,9 +242,9 @@ export function createApp(deps: Deps) {
   const nowIso = () => clock().toISOString();
   const planLimits = deps.planLimits ?? (() => Promise.resolve(DEFAULT_PLAN_LIMITS));
   const paymentsEnabled = deps.paymentsEnabled ?? true;
-  const limitsOf = async (u: AuthUser) => limitsFor(u.groups, await planLimits(), paymentsEnabled);
+  const limitsOf = async (u: Pick<AuthUser, 'groups'>) => limitsFor(u.groups, await planLimits(), paymentsEnabled);
   /** Free history expires `historyDays` after the entry's own date; Plus history has no TTL. */
-  const expiresFor = async (u: AuthUser, date: IsoDate): Promise<number | undefined> => {
+  const expiresFor = async (u: Pick<AuthUser, 'groups'>, date: IsoDate): Promise<number | undefined> => {
     const { historyDays } = await limitsOf(u);
     if (historyDays === null) return undefined;
     return Math.floor(Date.parse(`${date}T00:00:00Z`) / 1000) + historyDays * 86_400;
@@ -320,6 +335,23 @@ export function createApp(deps: Deps) {
     }
     console.error(err);
     return c.json({ error: { code: 'INTERNAL', message: 'Something went wrong' } }, 500);
+  });
+
+  // The iPhone shortcut has no sign-in: the key in the address says whose diary it is, and it can only
+  // write burned calories. Registered before the sign-in check on purpose.
+  app.post('/burned/:token', async (c) => {
+    const token = ActivityTokenSchema.safeParse(c.req.param('token'));
+    const hook = token.success ? await repo.getHook(hashToken(token.data)) : null;
+    if (!hook) return fail('NOT_FOUND', 'Unknown key: copy the address from FoodLog again');
+    const kcal = readBurnedKcal(await c.req.json().catch(() => null));
+    if (kcal === null) return fail('VALIDATION', 'Send JSON with a number in the field "kcal"');
+    const date = dateInZone(clock(), hook.timeZone);
+    const saved = await repo.getBurned(hook.uid, date);
+    // A locked iPhone reads Health as empty; that must not wipe the day.
+    if (kcal === 0 && saved) return c.json(saved);
+    const day: BurnedDay = { date, kcal, updatedAt: nowIso() };
+    await repo.putBurned(hook.uid, day, await expiresFor(hook, date));
+    return c.json(day);
   });
 
   app.use('*', async (c, next) => {
@@ -429,13 +461,23 @@ export function createApp(deps: Deps) {
   });
 
   // ---- diary ----
-  async function dayView(uid: string, date: IsoDate) {
-    const [entries, profile] = await Promise.all([
+  async function dayView(uid: string, date: IsoDate): Promise<DiaryDay> {
+    const [entries, profile, activity, burned] = await Promise.all([
       repo.listEntries(uid, date, date),
       repo.getProfile(uid),
+      repo.getActivity(uid),
+      repo.getBurned(uid, date),
     ]);
     entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { date, entries, ...summarizeDay(entries), targets: await effectiveTargets(uid, profile) };
+    return {
+      date,
+      entries,
+      ...summarizeDay(entries),
+      targets: await effectiveTargets(uid, profile),
+      burned: activity?.tokenHash
+        ? { kcal: burned?.kcal ?? null, goalKcal: activity.goalKcal, updatedAt: burned?.updatedAt ?? null }
+        : null,
+    };
   }
 
   app.get('/diary/:date', async (c) =>
@@ -502,6 +544,52 @@ export function createApp(deps: Deps) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, list]) => ({ date, totals: sumNutrients(list.map((e) => e.nutrients)) }));
     return c.json({ days, targets: await effectiveTargets(uid, profile) });
+  });
+
+  // ---- burned calories, sent by a shortcut on the person's iPhone ----
+  app.get('/activity', async (c) => {
+    const uid = c.get('user').sub;
+    const q = parse(ActivityQuerySchema, c.req.query());
+    const [activity, days] = await Promise.all([repo.getActivity(uid), repo.listBurned(uid, q.from, q.to)]);
+    const body: ActivityResponse = {
+      connected: !!activity?.tokenHash,
+      goalKcal: activity?.goalKcal ?? MOVE_GOAL_DEFAULT,
+      days,
+    };
+    return c.json(body);
+  });
+
+  app.put('/activity/goal', async (c) => {
+    const uid = c.get('user').sub;
+    const { goalKcal } = parse(PutMoveGoalRequestSchema, await c.req.json().catch(() => null));
+    const activity = await repo.getActivity(uid);
+    await repo.putActivity(uid, { tokenHash: activity?.tokenHash ?? null, goalKcal });
+    return c.json({ goalKcal });
+  });
+
+  /** Issues the shortcut's key and shows it once; the previous key stops working. */
+  app.post('/activity/connect', async (c) => {
+    const { sub: uid, groups } = c.get('user');
+    const { timeZone } = parse(ConnectActivityRequestSchema, await c.req.json().catch(() => null));
+    const previous = await repo.getActivity(uid);
+    const token = randomBytes(24).toString('base64url');
+    const tokenHash = hashToken(token);
+    await repo.putHook(tokenHash, { uid, timeZone, groups });
+    await repo.putActivity(uid, { goalKcal: previous?.goalKcal ?? MOVE_GOAL_DEFAULT, tokenHash });
+    if (previous?.tokenHash) await repo.deleteHook(previous.tokenHash);
+    const body: ConnectActivityResponse = { token };
+    return c.json(body, 201);
+  });
+
+  /** The phone stops writing; the days already sent and the goal stay. */
+  app.delete('/activity/connect', async (c) => {
+    const uid = c.get('user').sub;
+    const activity = await repo.getActivity(uid);
+    if (activity?.tokenHash) {
+      await repo.deleteHook(activity.tokenHash);
+      await repo.putActivity(uid, { ...activity, tokenHash: null });
+    }
+    return c.body(null, 204);
   });
 
   // ---- catalog ----
@@ -938,6 +1026,8 @@ export function createApp(deps: Deps) {
       if (deletionMode(d.status) === 'delete') await repo.deleteDish(d.id);
       else await repo.putDish(withoutOwner(d));
     }
+    const activity = await repo.getActivity(uid);
+    if (activity?.tokenHash) await repo.deleteHook(activity.tokenHash);
     await repo.deleteUserData(uid);
     await deps.photos?.removeAll(uid);
     return c.body(null, 204);

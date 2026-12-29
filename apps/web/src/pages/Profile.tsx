@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { ChevronRight, Flame, LogOut, ShieldCheck } from 'lucide-react';
 import { navigate } from '../router';
 import { PutProfileRequestSchema, type Activity, type Goal, type Sex } from '@foodlog/contracts';
 import { LOCALES, LOCALE_NAMES, tr, useI18n, type Locale } from '../i18n';
@@ -9,6 +9,7 @@ import { api } from '../api';
 import { logoutUrl } from '../auth';
 import type { Me } from '../api';
 import { ErrorNote, Header, Skeleton, kcalText } from '../components';
+import { BURN_COLOR } from '../MacroRings';
 import { config } from '../config';
 import { localDate } from '../format';
 import { turnOffPush } from '../push';
@@ -165,6 +166,16 @@ export function ProfilePage({ me }: { me: Me }) {
             </section>
           </form>
         )}
+        <section className="ot-list">
+          <a className="ot-row" href="/activity" onClick={(e) => { e.preventDefault(); navigate('/activity'); }}>
+            <span className="ot-row__icon" style={{ ['--c' as string]: BURN_COLOR }}><Flame className="ot-icon" /></span>
+            <span className="ot-row__body">
+              <span className="ot-row__title">{tr('Спалені калорії')}</span>
+              <span className="ot-row__sub">{tr('Кільце руху з Apple Health')}</span>
+            </span>
+            <ChevronRight className="ot-icon ot-muted" />
+          </a>
+        </section>
         <RemindersCard />
         <section className="ot-card">
           <h2 className="ot-h3">{tr('Акаунт')}</h2>

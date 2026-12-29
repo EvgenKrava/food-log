@@ -1,5 +1,7 @@
 import { tr } from './i18n';
 import type {
+  ActivityResponse,
+  ConnectActivityResponse,
   CatalogItem,
   CreateDiaryEntryRequest,
   CreateProductRequest,
@@ -113,6 +115,10 @@ export const api = {
   weights: (from: string, to: string) =>
     request<{ entries: WeightEntry[] }>('GET', `/weight?from=${from}&to=${to}`),
   stats: (from: string, to: string) => request<StatsResponse>('GET', `/stats?from=${from}&to=${to}`),
+  activity: (from: string, to: string) => request<ActivityResponse>('GET', `/activity?from=${from}&to=${to}`),
+  putMoveGoal: (goalKcal: number) => request<{ goalKcal: number }>('PUT', '/activity/goal', { goalKcal }),
+  connectActivity: (timeZone: string) => request<ConnectActivityResponse>('POST', '/activity/connect', { timeZone }),
+  disconnectActivity: () => request<undefined>('DELETE', '/activity/connect'),
   pushKey: () => request<PushKeyResponse>('GET', '/push'),
   savePush: (body: PushSubscriptionRequest) => request<undefined>('PUT', '/push', body),
   deletePush: (endpoint: string) => request<undefined>('DELETE', '/push', { endpoint }),

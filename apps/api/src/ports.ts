@@ -1,4 +1,5 @@
 import type {
+  BurnedDay,
   LabelReading,
   PlateLanguage,
   PlateReading,
@@ -48,6 +49,10 @@ export type StoredDish = {
 /** One person's own photo of a product or dish; lives under USER#<uid>, so deleting their data drops it. */
 export type StoredPhoto = { type: ItemType; itemId: string; key: string; updatedAt: string };
 
+/** Burned-calories settings of one person; tokenHash is null when the phone is not connected. */
+export type StoredActivity = { goalKcal: number; tokenHash: string | null };
+/** Whose diary a shortcut's key writes to. Groups are kept to know how long that history lives. */
+export type StoredHook = { uid: string; timeZone: string; groups: string[] };
 /** A phone or browser that asked for meal reminders; lives under USER#<uid>. */
 export type StoredPushDevice = PushSubscriptionRequest & { uid: string; updatedAt: string };
 
@@ -88,6 +93,16 @@ export interface Repository {
   getPhoto(uid: string, type: ItemType, itemId: string): Promise<StoredPhoto | null>;
   putPhoto(uid: string, photo: StoredPhoto): Promise<void>;
   deletePhoto(uid: string, type: ItemType, itemId: string): Promise<void>;
+
+  getActivity(uid: string): Promise<StoredActivity | null>;
+  putActivity(uid: string, activity: StoredActivity): Promise<void>;
+  getBurned(uid: string, date: IsoDate): Promise<BurnedDay | null>;
+  listBurned(uid: string, from: IsoDate, to: IsoDate): Promise<BurnedDay[]>;
+  putBurned(uid: string, day: BurnedDay, expiresAt: number | undefined): Promise<void>;
+  /** Shortcut keys are stored only as SHA-256 hashes. */
+  getHook(tokenHash: string): Promise<StoredHook | null>;
+  putHook(tokenHash: string, hook: StoredHook): Promise<void>;
+  deleteHook(tokenHash: string): Promise<void>;
 
   /** Adds the device, or refreshes it when the endpoint is already known. */
   putPushDevice(device: StoredPushDevice, expiresAt: number): Promise<void>;

@@ -14,6 +14,7 @@ import { ProductFormPage } from './pages/ProductForm';
 import { AdminPage } from './pages/Admin';
 import { CatalogPage } from './pages/Catalog';
 import { DishBuilderPage } from './pages/DishBuilder';
+import { ActivityPage } from './pages/Activity';
 import { StatsPage } from './pages/Stats';
 import { ProfilePage } from './pages/Profile';
 
@@ -103,6 +104,7 @@ export function App() {
   else if (path === '/catalog') page = <CatalogPage />;
   else if (path.startsWith('/dishes/')) page = <DishBuilderPage />;
   else if (path === '/stats') page = <StatsPage />;
+  else if (path === '/activity') page = <ActivityPage email={me.data.email} />;
   else if (path === '/profile') page = <ProfilePage me={me.data} />;
   else if (path === '/admin' && me.data.isAdmin) page = <AdminPage />;
   else page = <TodayPage />;

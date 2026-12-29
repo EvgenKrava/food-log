@@ -7,6 +7,7 @@ import {
   MealSchema,
   UlidSchema,
 } from './common.ts';
+import { DayBurnedSchema } from './activity.ts';
 import { NutrientsSchema, TargetsSchema } from './nutrients.ts';
 
 export const CreateDiaryEntryRequestSchema = z.object({
@@ -49,5 +50,7 @@ export const DiaryDaySchema = z.object({
   totals: NutrientsSchema,
   byMeal: MealTotalsSchema,
   targets: TargetsSchema.nullable(),
+  /** Active calories from the phone; null when the person has not connected it. */
+  burned: DayBurnedSchema.nullable(),
 });
 export type DiaryDay = z.infer<typeof DiaryDaySchema>;
