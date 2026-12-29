@@ -2,6 +2,7 @@
 // Label scans call real Bedrock when AWS credentials are present (AWS_PROFILE=yevhenii).
 // Run: node apps/api/src/dev-server.ts (Node ≥ 22.18 strips the types), then `pnpm --filter @foodlog/web dev`.
 import { createServer } from 'node:http';
+import webpush from 'web-push';
 import { createApp } from './app.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import { BedrockLabelReader } from './label-reader.ts';
@@ -31,7 +32,10 @@ class DevPhotoStore extends MemoryPhotoStore {
 }
 const photos = new DevPhotoStore();
 
+const pushKeys = webpush.generateVAPIDKeys();
+
 const app = createApp({
+  pushKey: async () => pushKeys.publicKey,
   photos,
   repo: new MemoryRepository(),
   off: new HttpFoodFacts(),

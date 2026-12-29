@@ -10,6 +10,8 @@ import type {
   ItemType,
   PhotoUploadResponse,
   ProductSource,
+  PushMessage,
+  PushSubscriptionRequest,
   WeightEntry,
 } from '@foodlog/contracts';
 
@@ -46,6 +48,14 @@ export type StoredDish = {
 /** One person's own photo of a product or dish; lives under USER#<uid>, so deleting their data drops it. */
 export type StoredPhoto = { type: ItemType; itemId: string; key: string; updatedAt: string };
 
+/** A phone or browser that asked for meal reminders; lives under USER#<uid>. */
+export type StoredPushDevice = PushSubscriptionRequest & { uid: string; updatedAt: string };
+
+/** Delivers one notification; 'gone' means the browser dropped the subscription for good. */
+export interface PushSender {
+  send(device: StoredPushDevice, message: PushMessage): Promise<'sent' | 'gone'>;
+}
+
 export interface Repository {
   getDish(id: string): Promise<StoredDish | null>;
   putDish(dish: StoredDish): Promise<void>;
@@ -79,7 +89,13 @@ export interface Repository {
   putPhoto(uid: string, photo: StoredPhoto): Promise<void>;
   deletePhoto(uid: string, type: ItemType, itemId: string): Promise<void>;
 
-  /** Removes every USER#<uid> item (diary, weight, profile, photo records). */
+  /** Adds the device, or refreshes it when the endpoint is already known. */
+  putPushDevice(device: StoredPushDevice, expiresAt: number): Promise<void>;
+  deletePushDevice(uid: string, endpoint: string): Promise<void>;
+  /** Everyone's devices that have not expired by `now` (unix seconds). */
+  listPushDevices(now: number): Promise<StoredPushDevice[]>;
+
+  /** Removes every USER#<uid> item (diary, weight, profile, photo records, push devices). */
   deleteUserData(uid: string): Promise<void>;
 
   /**
