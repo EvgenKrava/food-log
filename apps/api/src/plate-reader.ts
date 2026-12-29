@@ -1,14 +1,6 @@
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { PLATE_ITEMS_MAX, PlateReadingSchema, type PlateReading } from '@foodlog/contracts';
-import { DomainError } from '@foodlog/domain';
 import { z } from 'zod';
-import {
-  bedrockClient,
-  DEFAULT_LABEL_MODEL,
-  takesEffort,
-  type ParseClient,
-  type ParsedResponse,
-} from './label-reader.ts';
+import { askAboutPhoto, bedrock, DEFAULT_PHOTO_MODEL, type ConverseSender } from './photo-model.ts';
 import type { LabelImage, PlateHints, PlateReader } from './ports.ts';
 
 const PlateOutputSchema = z.object({
@@ -19,7 +11,7 @@ const PlateOutputSchema = z.object({
         name: z
           .string()
           .describe(
-            'Short everyday name of the food in the requested language, e.g. "Борщ зі сметаною"',
+            'Short everyday name of the food in the requested language, e.g. "Borscht with sour cream" when it is English',
           ),
         grams: z.number().describe('Estimated weight of this portion in grams (ml for drinks)'),
         kcal: z.number().describe('Typical energy in kcal per 100 g of this food as served'),
@@ -32,7 +24,6 @@ const PlateOutputSchema = z.object({
       `Each separate food or drink, at most ${PLATE_ITEMS_MAX}; empty when isFood is false`,
     ),
 });
-type PlateOutput = z.infer<typeof PlateOutputSchema>;
 
 const LANGUAGE: Record<PlateHints['language'], string> = {
   uk: 'Ukrainian',
@@ -50,54 +41,25 @@ Prefer realistic Ukrainian and Eastern European home cooking when unsure. Name t
 If the person adds a note, trust it over what you see.`;
 
 export class BedrockPlateReader implements PlateReader {
-  private readonly client: ParseClient;
-
   private readonly model: string;
+  private readonly client: ConverseSender;
 
-  constructor(model = DEFAULT_LABEL_MODEL, client: ParseClient = bedrockClient()) {
+  constructor(model = DEFAULT_PHOTO_MODEL, client: ConverseSender = bedrock()) {
     this.model = model;
     this.client = client;
   }
 
   async read(image: LabelImage, { note, language }: PlateHints): Promise<PlateReading> {
-    let response: ParsedResponse<PlateOutput>;
-    try {
-      response = await this.client.messages.parse<PlateOutput>({
+    const names = LANGUAGE[language];
+    return PlateReadingSchema.parse(
+      await askAboutPhoto(this.client, {
         model: this.model,
-        max_tokens: 4096,
-        system: system(LANGUAGE[language]),
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: { type: 'base64', media_type: image.mediaType, data: image.data },
-              },
-              {
-                type: 'text',
-                text: note
-                  ? `What is on this plate? Note from me: ${note}`
-                  : 'What is on this plate?',
-              },
-            ],
-          },
-        ],
-        output_config: {
-          format: zodOutputFormat(PlateOutputSchema),
-          ...(takesEffort(this.model) && { effort: 'low' }),
-        },
-      });
-    } catch (err) {
-      console.error('plate read failed', err);
-      throw new DomainError('UPSTREAM_UNAVAILABLE', 'plate reader unavailable');
-    }
-    const raw = response.parsed_output;
-    if (!raw)
-      throw new DomainError(
-        'SCAN_UNREADABLE',
-        `no plate output (${response.stop_reason ?? 'none'})`,
-      );
-    return PlateReadingSchema.parse(raw);
+        image,
+        system: system(names),
+        prompt: `What is on this plate?${note ? ` Note from me: ${note}` : ''}\nWrite every food name in ${names}.`,
+        schema: PlateOutputSchema,
+        reader: 'plate reader',
+      }),
+    );
   }
 }

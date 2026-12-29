@@ -42,3 +42,9 @@ variable "assistant_model" {
   type        = string
   default     = "deepseek.v3.2"
 }
+
+variable "photo_model" {
+  description = "Bedrock model id or inference profile that reads label and plate photos; it must accept images in Converse."
+  type        = string
+  default     = "qwen.qwen3-vl-235b-a22b"
+}

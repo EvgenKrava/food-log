@@ -60,12 +60,12 @@ data "aws_iam_policy_document" "api" {
       values   = ["uploads/*", "photos/*"]
     }
   }
-  # Label scans: Haiku through the InvokeModel stack (cross-region inference profile).
+  # Label and plate photos: exactly the chosen model, as for the assistant below.
   statement {
     actions = ["bedrock:InvokeModel"]
     resources = [
-      "arn:aws:bedrock:*::foundation-model/anthropic.*",
-      "arn:aws:bedrock:*:${local.account_id}:inference-profile/*anthropic*",
+      "arn:aws:bedrock:*::foundation-model/${replace(var.photo_model, "/^(global|us|eu|apac)\\./", "")}",
+      "arn:aws:bedrock:*:${local.account_id}:inference-profile/${var.photo_model}",
     ]
   }
   # The assistant chat: exactly the chosen model, called directly or through its inference profile.
@@ -103,6 +103,7 @@ resource "aws_lambda_function" "api" {
       PUBLIC_URL        = local.app_url
       PUSH_KEYS_PARAM   = local.push_keys_param
       ASSISTANT_MODEL   = var.assistant_model
+      LABEL_MODEL       = var.photo_model
     }
   }
   depends_on = [aws_cloudwatch_log_group.api]
