@@ -11,6 +11,10 @@ export const PutMoveGoalRequestSchema = z.object({
   goalKcal: z.number().int().min(MOVE_GOAL_MIN).max(MOVE_GOAL_MAX),
 });
 
+/** Who gave the day's number; a day without it was typed in by hand. */
+export const BurnedSourceSchema = z.enum(['manual', 'google']);
+export type BurnedSource = z.infer<typeof BurnedSourceSchema>;
+
 /** Active calories of one day, typed in by the person. */
 export const PutBurnedRequestSchema = z.object({
   kcal: z.number().int().min(0).max(BURNED_KCAL_MAX),
@@ -20,6 +24,7 @@ export const BurnedDaySchema = z.object({
   date: IsoDateSchema,
   kcal: z.number().min(0).max(BURNED_KCAL_MAX),
   updatedAt: IsoDateTimeSchema,
+  source: BurnedSourceSchema.optional(),
 });
 export type BurnedDay = z.infer<typeof BurnedDaySchema>;
 
@@ -35,5 +40,6 @@ export type ActivityResponse = z.infer<typeof ActivityResponseSchema>;
 export const DayBurnedSchema = z.object({
   kcal: z.number().nullable(),
   goalKcal: z.number(),
+  source: BurnedSourceSchema.optional(),
 });
 export type DayBurned = z.infer<typeof DayBurnedSchema>;

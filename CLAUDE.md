@@ -40,3 +40,9 @@ devices whose local time is 9, 14 or 19, and at 9 also about weight not logged f
 The assistant chat (`apps/api/src/assistant.ts`) runs on the Bedrock model in the Terraform variable
 `assistant_model` through Converse, so switching the model needs no code. It only acts through its tools, which
 work on the caller's own diary; the numbers in the reaction to a new weight come from `weight-note.ts`, not the model.
+
+Burned calories from Google Health: the person connects on the burned-calories page (`/health` is the return
+address at Google), the API keeps a sealed refresh token under `USER#<uid>` / `HEALTH` and `POST /health/sync`
+copies the last 7 days when the app opens. A number typed in by hand wins over Google's. The Google client and the
+sealing key live in SSM `/foodlog/google-health`, written by `scripts/set-google-health.mjs <client JSON>`;
+without that parameter the connect card stays hidden. Replacing the sealing key cuts every connected person off.

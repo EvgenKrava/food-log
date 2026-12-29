@@ -18,6 +18,7 @@ import type {
   ScanLimits,
   StoredActivity,
   StoredDish,
+  StoredHealthLink,
   StoredPhoto,
   StoredProduct,
   StoredPushDevice,
@@ -368,6 +369,20 @@ export class DynamoRepository implements Repository {
 
   async deleteBurned(uid: string, date: IsoDate) {
     await this.db.send(new DeleteCommand({ TableName: this.table, Key: { pk: userPk(uid), sk: `BURNED#${date}` } }));
+  }
+
+  getHealthLink(uid: string) {
+    return this.getItem<StoredHealthLink>(userPk(uid), 'HEALTH');
+  }
+
+  async putHealthLink(uid: string, link: StoredHealthLink) {
+    await this.db.send(
+      new PutCommand({ TableName: this.table, Item: { ...link, pk: userPk(uid), sk: 'HEALTH', kind: 'health' } }),
+    );
+  }
+
+  async deleteHealthLink(uid: string) {
+    await this.db.send(new DeleteCommand({ TableName: this.table, Key: { pk: userPk(uid), sk: 'HEALTH' } }));
   }
 
   async deleteUserData(uid: string) {

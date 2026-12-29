@@ -52,6 +52,34 @@ export type StoredPhoto = { type: ItemType; itemId: string; key: string; updated
 
 /** Burned-calories settings of one person. */
 export type StoredActivity = { goalKcal: number };
+/** A person's link to Google Health; `token` is the sealed refresh token and never leaves the API. */
+export type StoredHealthLink = {
+  token: string;
+  connectedAt: string;
+  syncedAt?: string;
+  expired?: boolean;
+};
+
+export type HealthDay = { date: IsoDate; kcal: number };
+
+/** Google took the access back, or the person did: they have to connect again. */
+export class HealthAccessLost extends Error {
+  constructor() {
+    super('health access lost');
+  }
+}
+
+/** Where active calories come from (Google Health in production). Tokens cross this port only sealed. */
+export interface HealthSource {
+  clientId(): Promise<string>;
+  /** Trades the sign-in code for a sealed refresh token. Throws HealthAccessLost when Google refuses the code. */
+  connect(code: string, redirectUri: string): Promise<string>;
+  /** Active kilocalories per calendar day in [from, toExclusive). Throws HealthAccessLost when the access is gone. */
+  daily(token: string, from: IsoDate, toExclusive: IsoDate): Promise<HealthDay[]>;
+  /** Tells Google to forget the access; best effort. */
+  disconnect(token: string): Promise<void>;
+}
+
 /** A phone or browser that asked for meal reminders; lives under USER#<uid>. */
 export type StoredPushDevice = PushSubscriptionRequest & { uid: string; updatedAt: string };
 
@@ -99,6 +127,10 @@ export interface Repository {
   listBurned(uid: string, from: IsoDate, to: IsoDate): Promise<BurnedDay[]>;
   putBurned(uid: string, day: BurnedDay, expiresAt: number | undefined): Promise<void>;
   deleteBurned(uid: string, date: IsoDate): Promise<void>;
+
+  getHealthLink(uid: string): Promise<StoredHealthLink | null>;
+  putHealthLink(uid: string, link: StoredHealthLink): Promise<void>;
+  deleteHealthLink(uid: string): Promise<void>;
 
   /** Adds the device, or refreshes it when the endpoint is already known. */
   putPushDevice(device: StoredPushDevice, expiresAt: number): Promise<void>;

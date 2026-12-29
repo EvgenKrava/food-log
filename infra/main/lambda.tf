@@ -46,6 +46,11 @@ data "aws_iam_policy_document" "api" {
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter${local.push_keys_param}"]
   }
+  # Google Health client and vault key, written once by scripts/set-google-health.mjs.
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter${local.google_health_param}"]
+  }
   # Item photos: presigned uploads to uploads/, copied to photos/ on attach.
   statement {
     actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
@@ -103,6 +108,7 @@ resource "aws_lambda_function" "api" {
       PUBLIC_URL        = local.app_url
       PUSH_KEYS_PARAM   = local.push_keys_param
       ASSISTANT_MODEL   = var.assistant_model
+      GOOGLE_HEALTH_PARAM = local.google_health_param
       LABEL_MODEL       = var.photo_model
     }
   }

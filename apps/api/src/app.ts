@@ -7,6 +7,12 @@ import {
   type AssistantMessage,
   type AssistantMessagesResponse,
   ActivityQuerySchema,
+  HEALTH_SYNC_DAYS,
+  HealthConnectRequestSchema,
+  HealthSyncRequestSchema,
+  type HealthStatus,
+  type HealthSyncResponse,
+  BURNED_KCAL_MAX,
   MOVE_GOAL_DEFAULT,
   PutBurnedRequestSchema,
   PutMoveGoalRequestSchema,
@@ -61,6 +67,7 @@ import {
 } from '@foodlog/contracts';
 import {
   DomainError,
+  addDays,
   applyModeration,
   deletionMode,
   hasKcalMismatch,
@@ -83,8 +90,10 @@ import {
 import { askAssistant, noteWeight, type AssistantDeps } from './assistant.ts';
 import { DEFAULT_PLAN_LIMITS, UPGRADE_URL, limitsFor, type PlanLimits } from './plans.ts';
 import { ACCESS_GROUP, ADMIN_GROUP, claimsFrom, type AuthUser } from './auth.ts';
+import { HealthAccessLost } from './ports.ts';
 import type {
   ChatModel,
+  HealthSource,
   Clock,
   FoodFacts,
   LabelReader,
@@ -116,6 +125,10 @@ export type Deps = {
   photos?: PhotoStore;
   /** The public push key browsers subscribe with; the push endpoints answer UPSTREAM_UNAVAILABLE without it. */
   pushKey?: () => Promise<string>;
+  /** The site's own address; a Google sign-in may only come back to it. */
+  publicUrl?: string;
+  /** Google Health; without it the health endpoints say that nothing can be connected. */
+  health?: HealthSource;
   /** Resolves the caller; production reads API Gateway JWT claims. */
   identify?: (c: Context) => AuthUser | null;
 };
@@ -133,6 +146,9 @@ const CHAT_REMEMBERED = 12;
 
 /** A device that has not opened FoodLog for this long stops getting reminders. */
 const PUSH_DEVICE_DAYS = 180;
+
+/** Opening the app twice in a row does not ask Google twice. */
+const HEALTH_SYNC_EVERY_MS = 2 * 60_000;
 
 const fail = (code: ErrorCode, message: string, details?: unknown): never => {
   throw new DomainError(code, message, details);
@@ -467,7 +483,11 @@ export function createApp(deps: Deps) {
       entries,
       ...summarizeDay(entries),
       targets: await effectiveTargets(uid, profile),
-      burned: { kcal: burned?.kcal ?? null, goalKcal: activity?.goalKcal ?? MOVE_GOAL_DEFAULT },
+      burned: {
+        kcal: burned?.kcal ?? null,
+        goalKcal: activity?.goalKcal ?? MOVE_GOAL_DEFAULT,
+        ...(burned?.source === 'google' ? { source: burned.source } : {}),
+      },
     };
   }
 
@@ -571,7 +591,7 @@ export function createApp(deps: Deps) {
   app.put('/burned/:date', async (c) => {
     const date = parse(IsoDateSchema, c.req.param('date'));
     const { kcal } = parse(PutBurnedRequestSchema, await c.req.json().catch(() => null));
-    const day: BurnedDay = { date, kcal, updatedAt: nowIso() };
+    const day: BurnedDay = { date, kcal, updatedAt: nowIso(), source: 'manual' };
     await repo.putBurned(c.get('user').sub, day, await expiresFor(c.get('user'), date));
     return c.json(day);
   });
@@ -579,6 +599,84 @@ export function createApp(deps: Deps) {
   app.delete('/burned/:date', async (c) => {
     await repo.deleteBurned(c.get('user').sub, parse(IsoDateSchema, c.req.param('date')));
     return c.body(null, 204);
+  });
+
+  // ---- burned calories read from Google Health ----
+  app.get('/health', async (c) => {
+    const link = deps.health ? await repo.getHealthLink(c.get('user').sub) : null;
+    const body: HealthStatus = {
+      clientId: deps.health ? await deps.health.clientId().catch(() => null) : null,
+      state: !link ? 'off' : link.expired ? 'expired' : 'connected',
+      syncedAt: link?.syncedAt ?? null,
+    };
+    return c.json(body);
+  });
+
+  app.put('/health/google', async (c) => {
+    const health = deps.health ?? fail('UPSTREAM_UNAVAILABLE', 'Google Health is not configured');
+    const req = parse(HealthConnectRequestSchema, await c.req.json().catch(() => null));
+    // The code is only good for the address Google sent the browser back to, and that must be ours.
+    if (deps.publicUrl && req.redirectUri !== `${deps.publicUrl}/health`) fail('VALIDATION', 'Unknown redirect address');
+    const uid = c.get('user').sub;
+    const old = await repo.getHealthLink(uid);
+    let token: string;
+    try {
+      token = await health.connect(req.code, req.redirectUri);
+    } catch (err) {
+      if (err instanceof HealthAccessLost) return fail('CONFLICT', 'Google did not give the access');
+      console.error('health connect failed', err instanceof Error ? err.message : err);
+      return fail('UPSTREAM_UNAVAILABLE', 'Google Health did not answer');
+    }
+    await repo.putHealthLink(uid, { token, connectedAt: nowIso() });
+    if (old) await health.disconnect(old.token).catch(() => undefined);
+    return c.body(null, 204);
+  });
+
+  app.delete('/health/google', async (c) => {
+    const uid = c.get('user').sub;
+    const link = await repo.getHealthLink(uid);
+    if (link) {
+      await repo.deleteHealthLink(uid);
+      await deps.health?.disconnect(link.token).catch(() => undefined);
+    }
+    return c.body(null, 204);
+  });
+
+  /** Copies the last week from Google. A number the person typed in for a day stays. */
+  app.post('/health/sync', async (c) => {
+    const user = c.get('user');
+    const { today: day } = parse(HealthSyncRequestSchema, await c.req.json().catch(() => null));
+    // The person's day can be a day ahead of or behind UTC, never further.
+    if (day < addDays(today(), -1) || day > addDays(today(), 1)) fail('VALIDATION', 'today is not today');
+    const link = deps.health ? await repo.getHealthLink(user.sub) : null;
+    const done = (state: HealthSyncResponse['state'], changed = 0) => c.json({ state, changed } satisfies HealthSyncResponse);
+    if (!deps.health || !link) return done('off');
+    if (link.expired) return done('expired');
+    if (link.syncedAt && clock().getTime() - Date.parse(link.syncedAt) < HEALTH_SYNC_EVERY_MS) return done('connected');
+    const from = addDays(day, 1 - HEALTH_SYNC_DAYS);
+    let days;
+    try {
+      days = await deps.health.daily(link.token, from, addDays(day, 1));
+    } catch (err) {
+      if (err instanceof HealthAccessLost) {
+        await repo.putHealthLink(user.sub, { ...link, expired: true });
+        return done('expired');
+      }
+      console.error('health sync failed', err instanceof Error ? err.message : err);
+      return fail('UPSTREAM_UNAVAILABLE', 'Google Health did not answer');
+    }
+    const saved = new Map((await repo.listBurned(user.sub, from, day)).map((d) => [d.date, d]));
+    let changed = 0;
+    for (const d of days) {
+      if (d.date < from || d.date > day || d.kcal > BURNED_KCAL_MAX) continue;
+      const old = saved.get(d.date);
+      // Google has nothing for a day until the phone uploads it: an empty day never wipes a number.
+      if (old ? old.source !== 'google' || old.kcal === d.kcal : d.kcal === 0) continue;
+      await repo.putBurned(user.sub, { date: d.date, kcal: d.kcal, updatedAt: nowIso(), source: 'google' }, await expiresFor(user, d.date));
+      changed += 1;
+    }
+    await repo.putHealthLink(user.sub, { ...link, syncedAt: nowIso() });
+    return done('connected', changed);
   });
 
   // ---- catalog ----
@@ -1098,6 +1196,8 @@ export function createApp(deps: Deps) {
       if (deletionMode(d.status) === 'delete') await repo.deleteDish(d.id);
       else await repo.putDish(withoutOwner(d));
     }
+    const link = await repo.getHealthLink(uid);
+    if (link) await deps.health?.disconnect(link.token).catch(() => undefined);
     await repo.deleteUserData(uid);
     await deps.photos?.removeAll(uid);
     return c.body(null, 204);

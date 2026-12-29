@@ -1,5 +1,5 @@
 import type { AssistantMessage, BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
-import type { CatalogStatus, QuotaKind, Repository, ScanLimits, StoredActivity, StoredDish, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
+import type { CatalogStatus, QuotaKind, Repository, ScanLimits, StoredActivity, StoredDish, StoredHealthLink, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
 
 /** In-memory Repository for tests and local development. */
 export class MemoryRepository implements Repository {
@@ -134,12 +134,24 @@ export class MemoryRepository implements Repository {
     this.burned.delete(`${uid}#${date}`);
   }
 
+  readonly health = new Map<string, StoredHealthLink>();
+  async getHealthLink(uid: string) {
+    return this.health.get(uid) ?? null;
+  }
+  async putHealthLink(uid: string, link: StoredHealthLink) {
+    this.health.set(uid, link);
+  }
+  async deleteHealthLink(uid: string) {
+    this.health.delete(uid);
+  }
+
   async deleteUserData(uid: string) {
     for (const map of [this.entries, this.weights, this.photos, this.burned, this.pushDevices, this.chat]) {
       for (const k of [...map.keys()]) if (k.startsWith(`${uid}#`)) map.delete(k);
     }
     this.profiles.delete(uid);
     this.activity.delete(uid);
+    this.health.delete(uid);
   }
 
   readonly chat = new Map<string, { message: AssistantMessage; expiresAt: number }>();

@@ -218,6 +218,26 @@ const en: Dict = {
   'з {goal} ккал': 'of {goal} kcal',
   'Ціль на день, ккал': 'Daily goal, kcal',
   'Поставте ту саму ціль, що й у застосунку «Фітнес».': 'Set the same goal as in the Fitness app.',
+  'Підключено. Калорії з кільця «Рухливість» приходять самі, щойно телефон передасть їх у Google Health.':
+    'Connected. Calories from the Move ring arrive on their own as soon as the phone passes them to Google Health.',
+  'Число, яке ви ввели вручну, має перевагу. Приберіть його, і повернеться число з Google.':
+    'A number you typed in by hand wins. Remove it and the one from Google comes back.',
+  'Відключити':
+    'Disconnect',
+  'Google просить підтвердити доступ ще раз.':
+    'Google asks you to confirm the access again.',
+  'Встановіть на телефон застосунок Google Health, дозвольте йому читати «Здоровʼя» (на Android — Health Connect), і спалені калорії зʼявлятимуться тут самі.':
+    'Install the Google Health app on your phone, let it read Apple Health (Health Connect on Android), and burned calories will show up here on their own.',
+  'Підключити знову':
+    'Connect again',
+  'Підключити Google Health':
+    'Connect Google Health',
+  'Не вдалося підключити Google Health':
+    'Could not connect Google Health',
+  'Спробуйте ще раз і на сторінці Google позначте доступ до активності.':
+    'Try again and tick the access to activity on the Google page.',
+  'Підключаємо Google Health…':
+    'Connecting Google Health…',
   'Записуйте число з годинника чи «Фітнесу»': 'Type in the number from your watch or Fitness',
   'Записати спалені калорії': 'Enter burned calories',
   'Спалено, ккал': 'Burned, kcal',
@@ -488,6 +508,26 @@ const ru: Dict = {
   'з {goal} ккал': 'из {goal} ккал',
   'Ціль на день, ккал': 'Цель на день, ккал',
   'Поставте ту саму ціль, що й у застосунку «Фітнес».': 'Поставьте ту же цель, что и в приложении «Фитнес».',
+  'Підключено. Калорії з кільця «Рухливість» приходять самі, щойно телефон передасть їх у Google Health.':
+    'Подключено. Калории из кольца «Подвижность» приходят сами, как только телефон передаст их в Google Health.',
+  'Число, яке ви ввели вручну, має перевагу. Приберіть його, і повернеться число з Google.':
+    'Число, введённое вручную, имеет приоритет. Уберите его, и вернётся число из Google.',
+  'Відключити':
+    'Отключить',
+  'Google просить підтвердити доступ ще раз.':
+    'Google просит подтвердить доступ ещё раз.',
+  'Встановіть на телефон застосунок Google Health, дозвольте йому читати «Здоровʼя» (на Android — Health Connect), і спалені калорії зʼявлятимуться тут самі.':
+    'Установите на телефон приложение Google Health, разрешите ему читать «Здоровье» (на Android — Health Connect), и сожжённые калории будут появляться здесь сами.',
+  'Підключити знову':
+    'Подключить снова',
+  'Підключити Google Health':
+    'Подключить Google Health',
+  'Не вдалося підключити Google Health':
+    'Не удалось подключить Google Health',
+  'Спробуйте ще раз і на сторінці Google позначте доступ до активності.':
+    'Попробуйте ещё раз и на странице Google отметьте доступ к активности.',
+  'Підключаємо Google Health…':
+    'Подключаем Google Health…',
   'Записуйте число з годинника чи «Фітнесу»': 'Записывайте число с часов или из «Фитнеса»',
   'Записати спалені калорії': 'Записать сожжённые калории',
   'Спалено, ккал': 'Сожжено, ккал',

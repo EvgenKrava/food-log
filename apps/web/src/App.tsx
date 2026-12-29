@@ -18,6 +18,8 @@ import { DishBuilderPage } from './pages/DishBuilder';
 import { ActivityPage } from './pages/Activity';
 import { StatsPage } from './pages/Stats';
 import { ProfilePage } from './pages/Profile';
+import { HealthCallbackPage } from './HealthCard';
+import { useHealthSync } from './health';
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="grid h-full place-items-center p-6 text-center">{children}</div>;
@@ -59,6 +61,9 @@ export function App() {
   useEffect(() => {
     if (hasAccess) refreshPush().catch(() => undefined); // tried again on the next launch
   }, [hasAccess]);
+
+  // Not on /health itself: that page connects first and then reads the week on its own.
+  useHealthSync(hasAccess && path !== '/health');
 
   if (auth.error && !authed) {
     return (
@@ -107,6 +112,7 @@ export function App() {
   else if (path.startsWith('/dishes/')) page = <DishBuilderPage />;
   else if (path === '/stats') page = <StatsPage />;
   else if (path === '/activity') page = <ActivityPage />;
+  else if (path === '/health') page = <HealthCallbackPage />;
   else if (path === '/profile') page = <ProfilePage me={me.data} />;
   else if (path === '/admin' && me.data.isAdmin) page = <AdminPage />;
   else page = <TodayPage />;
