@@ -7,6 +7,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 
 pnpm --dir "$root" --filter @foodlog/api build
 
+node "$root/scripts/ensure-push-keys.mjs"
+
 cd "$root/infra/main"
 terraform init -input=false >/dev/null
 terraform apply -input=false -auto-approve

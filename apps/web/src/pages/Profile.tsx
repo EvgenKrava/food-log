@@ -11,6 +11,8 @@ import type { Me } from '../api';
 import { ErrorNote, Header, Skeleton, kcalText } from '../components';
 import { config } from '../config';
 import { localDate } from '../format';
+import { turnOffPush } from '../push';
+import { RemindersCard } from '../Reminders';
 
 const ACTIVITY: Record<Activity, string> = {
   sedentary: 'Сидячий спосіб життя',
@@ -91,7 +93,10 @@ export function ProfilePage({ me }: { me: Me }) {
     },
   });
   const wipe = useMutation({
-    mutationFn: api.deleteMyData,
+    mutationFn: async () => {
+      await api.deleteMyData();
+      await turnOffPush().catch(() => undefined); // the server already forgot this device
+    },
     onSuccess: () => qc.invalidateQueries(),
   });
 
@@ -160,6 +165,7 @@ export function ProfilePage({ me }: { me: Me }) {
             </section>
           </form>
         )}
+        <RemindersCard />
         <section className="ot-card">
           <h2 className="ot-h3">{tr('Акаунт')}</h2>
           <label className="ot-field">

@@ -6,6 +6,8 @@ import { BedrockLabelReader } from './label-reader.ts';
 import { BedrockPlateReader } from './plate-reader.ts';
 import { HttpFoodFacts } from './off.ts';
 import { cachedPlanLimits } from './plans.ts';
+import { parseVapidKeys, WebPushSender, type VapidKeys } from './push-sender.ts';
+import { runReminders } from './reminders.ts';
 import { S3PhotoStore } from './s3-photos.ts';
 
 const table = process.env.TABLE_NAME;
@@ -26,8 +28,23 @@ const planLimits = cachedPlanLimits(async () => {
   }
 });
 
+const pushKeysParam = process.env.PUSH_KEYS_PARAM;
+let pushKeysLoaded: Promise<VapidKeys> | undefined;
+/** Read once per container; a failed read is tried again next time. */
+const pushKeys = () =>
+  (pushKeysLoaded ??= ssm
+    .send(new GetParameterCommand({ Name: pushKeysParam, WithDecryption: true }))
+    .then((res) => parseVapidKeys(res.Parameter?.Value))
+    .catch((err: unknown) => {
+      pushKeysLoaded = undefined;
+      throw err;
+    }));
+
+const repo = new DynamoRepository(table);
+
 const app = createApp({
-  repo: new DynamoRepository(table),
+  repo,
+  ...(pushKeysParam ? { pushKey: async () => (await pushKeys()).publicKey } : {}),
   off: new HttpFoodFacts(),
   clock: () => new Date(),
   planLimits,
@@ -41,4 +58,17 @@ const app = createApp({
   },
 });
 
-export const handler = handle(app);
+const http = handle(app);
+
+/** API Gateway requests, plus the hourly EventBridge event that sends meal reminders. */
+export const handler = (
+  event: Parameters<typeof http>[0] | { job: 'reminders' },
+  context: Parameters<typeof http>[1],
+) =>
+  'job' in event
+    ? runReminders({
+        repo,
+        sender: new WebPushSender(pushKeys, publicUrl ?? 'https://foodlog.onlytools.click'),
+        now: new Date(),
+      })
+    : http(event, context);
