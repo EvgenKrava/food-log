@@ -4,6 +4,7 @@ import { cachedPlanLimits, DEFAULT_PLAN_LIMITS } from './plans.ts';
 import type { AuthUser } from './auth.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import { MemoryPhotoStore } from './memory-photos.ts';
+import { HealthAccessLost, type HealthDay, type HealthSource } from './ports.ts';
 import type { FoodFacts, LabelImage, LabelReader, OffProduct, PlateHints, PlateReader } from './ports.ts';
 import type { LabelReading, PlateReading } from '@foodlog/contracts';
 import { toReading } from './label-reader.ts';
@@ -30,7 +31,29 @@ class FakeOff implements FoodFacts {
 const ALICE: AuthUser = { sub: '11111111-1111-1111-1111-111111111111', email: 'a@x.io', groups: ['foodlog-user'] };
 const BOB: AuthUser = { sub: '22222222-2222-2222-2222-222222222222', email: 'b@x.io', groups: ['foodlog-user'] };
 
-function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore, paymentsEnabled = true) {
+class FakeHealth implements HealthSource {
+  days: HealthDay[] = [];
+  lost = false;
+  asked = 0;
+  disconnected: string[] = [];
+  async clientId() {
+    return 'google-client';
+  }
+  async connect(code: string) {
+    if (code === 'bad') throw new HealthAccessLost();
+    return `sealed-${code}`;
+  }
+  async daily() {
+    this.asked++;
+    if (this.lost) throw new HealthAccessLost();
+    return this.days;
+  }
+  async disconnect(token: string) {
+    this.disconnected.push(token);
+  }
+}
+
+function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore, paymentsEnabled = true, health?: FakeHealth) {
   const repo = new MemoryRepository();
   const off = new FakeOff();
   const labels = new FakeLabels();
@@ -50,6 +73,7 @@ function setup(user: AuthUser | null = ALICE, photos?: MemoryPhotoStore, payment
     scanLimits: { perUser: 2, global: 3 },
     paymentsEnabled,
     ...(photos ? { photos } : {}),
+    ...(health ? { health, publicUrl: 'https://foodlog.onlytools.click' } : {}),
   });
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await app.request(`/api${path}`, {
@@ -729,5 +753,109 @@ describe('burned calories', () => {
     const { call } = setup(null);
     expect((await call('PUT', day, { kcal: 1 })).status).toBe(401);
     expect((await call('POST', `/burned/${'a'.repeat(32)}`, { kcal: 1 })).status).toBe(401);
+  });
+});
+
+describe('Google Health', () => {
+  const redirectUri = 'https://foodlog.onlytools.click/health';
+  const connected = async () => {
+    const health = new FakeHealth();
+    const ctx = setup(ALICE, undefined, true, health);
+    expect((await ctx.call('PUT', '/health/google', { code: 'c1', redirectUri })).status).toBe(204);
+    return { ...ctx, health };
+  };
+  const sync = (call: ReturnType<typeof setup>['call'], today = '2026-11-18') =>
+    call('POST', '/health/sync', { today });
+
+  it('offers nothing to connect until it is configured', async () => {
+    const { call } = setup();
+    expect((await call('GET', '/health')).body).toEqual({
+      clientId: null,
+      state: 'off',
+      syncedAt: null,
+    });
+    expect((await call('PUT', '/health/google', { code: 'c1', redirectUri })).status).toBe(503);
+    expect((await sync(call)).body).toEqual({ state: 'off', changed: 0 });
+  });
+
+  it('connects, never shows the token and fills the days from Google', async () => {
+    const { call, health, repo } = await connected();
+    expect((await call('GET', '/health')).body).toEqual({
+      clientId: 'google-client',
+      state: 'connected',
+      syncedAt: null,
+    });
+    health.days = [
+      { date: '2026-11-17', kcal: 512 },
+      { date: '2026-11-18', kcal: 301 },
+      { date: '2026-11-19', kcal: 0 },
+      { date: '2026-11-01', kcal: 900 },
+    ];
+    expect((await sync(call)).body).toEqual({ state: 'connected', changed: 2 });
+    expect((await call('GET', '/diary/2026-11-18')).body.burned).toEqual({
+      kcal: 301,
+      goalKcal: 400,
+      source: 'google',
+    });
+    expect(repo.burned.size).toBe(2);
+    expect(JSON.stringify((await call('GET', '/health')).body)).not.toContain('sealed');
+  });
+
+  it('keeps a number typed in by hand and does not ask Google twice in a row', async () => {
+    const { call, health, repo } = await connected();
+    await call('PUT', '/burned/2026-11-18', { kcal: 777 });
+    health.days = [{ date: '2026-11-18', kcal: 301 }];
+    expect((await sync(call)).body.changed).toBe(0);
+    expect((await call('GET', '/diary/2026-11-18')).body.burned.kcal).toBe(777);
+    await sync(call);
+    expect(health.asked).toBe(1);
+    // Once the hand-typed number is removed, Google's one comes back.
+    await call('DELETE', '/burned/2026-11-18');
+    repo.health.set(ALICE.sub, {
+      token: 'sealed-c1',
+      connectedAt: '2026-11-18T08:00:00.000Z',
+      syncedAt: '2026-11-18T08:00:00.000Z',
+    });
+    expect((await sync(call)).body.changed).toBe(1);
+  });
+
+  it('asks to connect again when Google takes the access back', async () => {
+    const { call, health } = await connected();
+    health.lost = true;
+    expect((await sync(call)).body.state).toBe('expired');
+    expect((await call('GET', '/health')).body.state).toBe('expired');
+    expect((await sync(call)).body.state).toBe('expired');
+    expect(health.asked).toBe(1);
+    expect((await call('PUT', '/health/google', { code: 'c2', redirectUri })).status).toBe(204);
+    expect(health.disconnected).toEqual(['sealed-c1']);
+    expect((await call('GET', '/health')).body.state).toBe('connected');
+  });
+
+  it('refuses a bad code, a foreign return address and a made-up day', async () => {
+    const { call } = await connected();
+    expect((await call('PUT', '/health/google', { code: 'bad', redirectUri })).status).toBe(409);
+    expect(
+      (
+        await call('PUT', '/health/google', {
+          code: 'c1',
+          redirectUri: 'https://evil.example/health',
+        })
+      ).status,
+    ).toBe(400);
+    expect((await sync(call, '2026-11-25')).status).toBe(400);
+  });
+
+  it('disconnects, and forgets the link with the rest of the data', async () => {
+    const { call, health, repo, as } = await connected();
+    as(BOB);
+    expect((await call('GET', '/health')).body.state).toBe('off');
+    as(ALICE);
+    expect((await call('DELETE', '/health/google')).status).toBe(204);
+    expect(health.disconnected).toEqual(['sealed-c1']);
+    expect(repo.health.size).toBe(0);
+    await call('PUT', '/health/google', { code: 'c3', redirectUri });
+    await call('DELETE', '/me');
+    expect(repo.health.size).toBe(0);
+    expect(health.disconnected).toEqual(['sealed-c1', 'sealed-c3']);
   });
 });

@@ -5,6 +5,7 @@ import { MOVE_GOAL_MAX, MOVE_GOAL_MIN, type BurnedDay } from '@foodlog/contracts
 import { activeLocale, intlTag, tr } from '../i18n';
 import { api } from '../api';
 import { BurnedCard } from '../BurnedCard';
+import { HealthCard } from '../HealthCard';
 import { ErrorNote, Header, Skeleton } from '../components';
 import { kcal, localDate, shiftDate } from '../format';
 import { BurnRing } from '../MacroRings';
@@ -37,6 +38,7 @@ export function ActivityPage() {
             <BurnedCard date={today} burned={{ kcal: data.days.find((d) => d.date === today)?.kcal ?? null, goalKcal: data.goalKcal }} />
             <Week from={from} days={data.days} goalKcal={data.goalKcal} />
             <GoalCard key={data.goalKcal} goalKcal={data.goalKcal} onSaved={refresh} />
+            <HealthCard />
           </>
         )}
       </div>

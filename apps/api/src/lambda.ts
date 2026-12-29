@@ -3,6 +3,7 @@ import { handle } from 'hono/aws-lambda';
 import { createApp } from './app.ts';
 import { BedrockChatModel } from './chat-model.ts';
 import { DynamoRepository } from './dynamo-repo.ts';
+import { GoogleHealth, parseGoogleHealthKeys, type GoogleHealthKeys } from './google-health.ts';
 import { BedrockLabelReader } from './label-reader.ts';
 import { BedrockPlateReader } from './plate-reader.ts';
 import { HttpFoodFacts } from './off.ts';
@@ -41,11 +42,25 @@ const pushKeys = () =>
       throw err;
     }));
 
+const healthParam = process.env.GOOGLE_HEALTH_PARAM;
+let healthKeysLoaded: Promise<GoogleHealthKeys> | undefined;
+/** Read once per container; a failed read (the key is not there yet) is tried again next time. */
+const healthKeys = () =>
+  (healthKeysLoaded ??= ssm
+    .send(new GetParameterCommand({ Name: healthParam, WithDecryption: true }))
+    .then((res) => parseGoogleHealthKeys(res.Parameter?.Value))
+    .catch((err: unknown) => {
+      healthKeysLoaded = undefined;
+      throw err;
+    }));
+
 const repo = new DynamoRepository(table);
 
 const app = createApp({
   repo,
   ...(pushKeysParam ? { pushKey: async () => (await pushKeys()).publicKey } : {}),
+  ...(healthParam ? { health: new GoogleHealth(healthKeys) } : {}),
+  ...(publicUrl ? { publicUrl } : {}),
   off: new HttpFoodFacts(),
   clock: () => new Date(),
   planLimits,

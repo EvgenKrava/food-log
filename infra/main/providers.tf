@@ -33,5 +33,6 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   # Read by the Lambda at run time, so the private key stays out of the Terraform state.
   push_keys_param = "/foodlog/push-keys"
+  google_health_param = "/foodlog/google-health"
   app_url         = "https://${var.web_domain}"
 }
