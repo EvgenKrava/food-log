@@ -69,3 +69,37 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-share .ot-btn { position: relative; }
 .fl-share .ot-btn::after { content: ''; position: absolute; inset: -8px 0; }
 .fl-item .ot-row__sub { white-space: normal; }
+
+/* Progress: the silhouette, the weight chart that moves it, the month of rings */
+.fl-body-hero .ot-hero__body { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.fl-body-hero .ot-hero__text { flex: 1 1 0; min-width: 0; align-self: center; padding-bottom: 26px; }
+.fl-body { flex: none; margin: -34px 0 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.fl-body:disabled { cursor: default; }
+.fl-body:focus-visible { outline: 3px solid var(--ot-on-hero); outline-offset: -3px; border-radius: 20px; }
+.fl-body svg { display: block; width: auto; height: 300px; overflow: visible; }
+.fl-body__wave { animation: fl-wave 5s linear infinite; }
+@keyframes fl-wave { to { transform: translateX(120px); } }
+.fl-body-share { margin: 14px 0 0; font-size: 15px; line-height: 20px; font-weight: 800; color: var(--ot-on-hero-2); }
+.fl-body-share b { display: block; font-size: 30px; line-height: 34px; font-weight: 900; letter-spacing: -0.02em; color: var(--ot-on-hero); font-variant-numeric: tabular-nums; }
+@container ot-shell (min-width: 640px) { .fl-body { margin-right: 10%; } .fl-body svg { height: 360px; } }
+.fl-weight { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: var(--ot-r-sm); }
+.fl-weight:focus-visible { outline: 3px solid var(--ot-accent); outline-offset: 4px; }
+.fl-weight svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fl-weight__area { fill: var(--ot-accent); opacity: .16; }
+.fl-weight__line { fill: none; stroke: var(--ot-accent); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.fl-weight__goal { stroke: var(--ot-mut); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; }
+.fl-weight__cursor { stroke: var(--ot-mut); stroke-width: 1.5; }
+.fl-weight__dot { fill: var(--ot-accent); stroke: var(--ot-surface); stroke-width: 3; }
+.fl-weight__ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-weight: 800; color: var(--ot-mut); }
+.fl-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.fl-tile { gap: 2px; padding: 14px; }
+.fl-tile__value { font-size: 28px; line-height: 32px; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.fl-tile__label { font-size: 13px; line-height: 16px; font-weight: 800; }
+.fl-tile__sub { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--ot-mut); }
+.fl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px 4px; justify-items: center; }
+.fl-cal__head { font-size: 12px; font-weight: 800; color: var(--ot-mut); }
+.fl-cal__day { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; line-height: 16px; font-weight: 800; color: var(--ot-mut); text-decoration: none; font-variant-numeric: tabular-nums; }
+.fl-cal__day .fl-rings { width: 40px; height: 40px; }
+.fl-cal__day.is-today span { padding: 0 6px; border-radius: 999px; background: var(--ot-accent); color: var(--ot-on-accent, #fff); }
+.fl-cal__day--later { justify-content: flex-end; opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .fl-body__wave { animation: none; } }

@@ -373,6 +373,8 @@ export function createApp(deps: Deps) {
       if (!weight) return fail('VALIDATION', 'Add your weight first to calculate targets');
       targets = computeTargets({ ...req, weightKg: weight.kg, currentYear: clock().getUTCFullYear() });
     }
+    const goalWeightKg =
+      req.goalWeightKg === undefined ? (await repo.getProfile(uid))?.goalWeightKg : (req.goalWeightKg ?? undefined);
     const profile: Profile = {
       sex: req.sex,
       birthYear: req.birthYear,
@@ -382,6 +384,7 @@ export function createApp(deps: Deps) {
       locale: req.locale,
       targetsManual: req.targetsManual,
       targets,
+      ...(goalWeightKg === undefined ? {} : { goalWeightKg }),
     };
     await repo.putProfile(uid, profile);
     return c.json({ profile });
