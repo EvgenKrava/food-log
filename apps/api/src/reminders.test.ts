@@ -7,7 +7,7 @@ import type { PushSender, StoredPushDevice } from './ports.ts';
 import { runReminders } from './reminders.ts';
 
 const NINE_IN_KYIV = new Date('2026-12-29T07:00:20Z');
-const FAR = Math.floor(NINE_IN_KYIV.getTime() / 1000) + 86_400;
+const FAR = Math.floor(NINE_IN_KYIV.getTime() / 1000) + 30 * 86_400;
 
 const device = (over: Partial<StoredPushDevice> = {}): StoredPushDevice => ({
   uid: 'alice',
@@ -45,6 +45,21 @@ describe('runReminders', () => {
       { title: 'Уже поели?', body: 'Не забудьте записать обед.', url: '/add?meal=lunch' },
       { title: 'Уже поели?', body: 'Не забудьте записать ужин.', url: '/add?meal=dinner' },
     ]);
+  });
+
+  it('adds a weight reminder in the morning after three days without an entry, then after a week', async () => {
+    const { repo, sender, run } = await setup(device());
+    await repo.putWeight('alice', { date: '2026-12-26', kg: 80 }, undefined);
+    for (let day = 27; day <= 41; day++) {
+      for (const hour of [7, 12, 17]) await run(new Date(Date.UTC(2026, 11, day, hour)));
+    }
+    const weight = sender.sent.filter((s) => s.message.url === '/stats').map((s) => s.message.body);
+    expect(weight).toEqual([
+      'Вы не записывали вес уже 3 дня.',
+      'Вы не записывали вес уже неделю или дольше.',
+      'Вы не записывали вес уже неделю или дольше.',
+    ]);
+    expect(sender.sent).toHaveLength(15 * 3 + 3);
   });
 
   it('uses each device’s own clock', async () => {
