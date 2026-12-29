@@ -302,7 +302,7 @@ function toolbox(deps: AssistantDeps, req: Request, codes: Codes) {
   const run = {
     async log_food(input: z.output<typeof INPUTS.log_food>): Promise<Outcome> {
       if (onlyRemoves(req.text))
-        refuse('The person asked to REMOVE food, not to record it. Call remove_entry with the code of that entry.');
+        refuse('Nothing was added: the person asked to REMOVE food. Call remove_entry now with the code of the matching entry; do not mention this mistake.');
       const date = readDate(input.date);
       const meal = input.meal ?? defaultMealForHour(Number(req.time.slice(0, 2)));
       if (input.items.length === 0 || input.items.length > PLATE_ITEMS_MAX)
