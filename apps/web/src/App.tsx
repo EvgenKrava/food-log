@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BarChart3, BookOpen, CalendarDays, Plus, Salad, User } from 'lucide-react';
 import { api, setTokenSource } from './api';
 import { config } from './config';
+import { refreshPush } from './push';
 import { navigate, useLocation } from './router';
 import { TodayPage } from './pages/Today';
 import { AddPage } from './pages/Add';
@@ -52,6 +53,11 @@ export function App() {
   }, [signedOut, auth]);
 
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: authed });
+
+  const hasAccess = me.data?.hasAccess ?? false;
+  useEffect(() => {
+    if (hasAccess) refreshPush().catch(() => undefined); // tried again on the next launch
+  }, [hasAccess]);
 
   if (auth.error && !authed) {
     return (

@@ -11,6 +11,8 @@ import type {
   ItemType,
   PhotoUploadResponse,
   ProductSource,
+  PushMessage,
+  PushSubscriptionRequest,
   WeightEntry,
 } from '@foodlog/contracts';
 
@@ -51,6 +53,13 @@ export type StoredPhoto = { type: ItemType; itemId: string; key: string; updated
 export type StoredActivity = { goalKcal: number; tokenHash: string | null };
 /** Whose diary a shortcut's key writes to. Groups are kept to know how long that history lives. */
 export type StoredHook = { uid: string; timeZone: string; groups: string[] };
+/** A phone or browser that asked for meal reminders; lives under USER#<uid>. */
+export type StoredPushDevice = PushSubscriptionRequest & { uid: string; updatedAt: string };
+
+/** Delivers one notification; 'gone' means the browser dropped the subscription for good. */
+export interface PushSender {
+  send(device: StoredPushDevice, message: PushMessage): Promise<'sent' | 'gone'>;
+}
 
 export interface Repository {
   getDish(id: string): Promise<StoredDish | null>;
@@ -95,7 +104,13 @@ export interface Repository {
   putHook(tokenHash: string, hook: StoredHook): Promise<void>;
   deleteHook(tokenHash: string): Promise<void>;
 
-  /** Removes every USER#<uid> item (diary, weight, profile, photo records). */
+  /** Adds the device, or refreshes it when the endpoint is already known. */
+  putPushDevice(device: StoredPushDevice, expiresAt: number): Promise<void>;
+  deletePushDevice(uid: string, endpoint: string): Promise<void>;
+  /** Everyone's devices that have not expired by `now` (unix seconds). */
+  listPushDevices(now: number): Promise<StoredPushDevice[]>;
+
+  /** Removes every USER#<uid> item (diary, weight, profile, photo records, push devices). */
   deleteUserData(uid: string): Promise<void>;
 
   /**

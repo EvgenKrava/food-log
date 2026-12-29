@@ -1,5 +1,5 @@
 import type { BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
-import type { CatalogStatus, Repository, ScanLimits, StoredActivity, StoredDish, StoredHook, StoredPhoto, StoredProduct } from './ports.ts';
+import type { CatalogStatus, Repository, ScanLimits, StoredActivity, StoredDish, StoredHook, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
 
 /** In-memory Repository for tests and local development. */
 export class MemoryRepository implements Repository {
@@ -98,6 +98,17 @@ export class MemoryRepository implements Repository {
     this.weights.delete(`${uid}#${date}`);
   }
 
+  readonly pushDevices = new Map<string, { device: StoredPushDevice; expiresAt: number }>();
+  async putPushDevice(device: StoredPushDevice, expiresAt: number) {
+    this.pushDevices.set(`${device.uid}#${device.endpoint}`, { device, expiresAt });
+  }
+  async deletePushDevice(uid: string, endpoint: string) {
+    this.pushDevices.delete(`${uid}#${endpoint}`);
+  }
+  async listPushDevices(now: number) {
+    return [...this.pushDevices.values()].filter((d) => d.expiresAt > now).map((d) => d.device);
+  }
+
   readonly activity = new Map<string, StoredActivity>();
   readonly burned = new Map<string, { day: BurnedDay; expiresAt: number | undefined }>();
   readonly hooks = new Map<string, StoredHook>();
@@ -131,7 +142,7 @@ export class MemoryRepository implements Repository {
   }
 
   async deleteUserData(uid: string) {
-    for (const map of [this.entries, this.weights, this.photos, this.burned]) {
+    for (const map of [this.entries, this.weights, this.photos, this.burned, this.pushDevices]) {
       for (const k of [...map.keys()]) if (k.startsWith(`${uid}#`)) map.delete(k);
     }
     this.profiles.delete(uid);

@@ -32,3 +32,7 @@ FoodLog — a public, phone-first PWA for counting calories and macros (БЖУ).
 ## AWS
 
 Profile `yevhenii`, region `us-east-1`. Run `unset AWS_BEARER_TOKEN_BEDROCK` before aws/terraform commands — a stale token in the shell breaks Bedrock calls.
+
+Meal reminders: an hourly EventBridge rule calls the API Lambda (`{ "job": "reminders" }`), which pushes to
+devices whose local time is 9, 14 or 19 (`packages/domain/src/reminders.ts`). The push keys live in SSM
+`/foodlog/push-keys`, created once by `scripts/ensure-push-keys.mjs`; replacing them cuts off every subscribed phone.

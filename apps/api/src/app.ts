@@ -26,6 +26,9 @@ import {
   HTTP_STATUS_BY_ERROR_CODE,
   IsoDateSchema,
   ProductIdSchema,
+  PushSubscriptionSchema,
+  PushUnsubscribeSchema,
+  type PushKeyResponse,
   RejectRequestSchema,
   type ModerationQueueItem,
   ScanImageRequestSchema,
@@ -104,6 +107,8 @@ export type Deps = {
   paymentsEnabled?: boolean;
   /** Item photos; the photo endpoints answer UPSTREAM_UNAVAILABLE without it. */
   photos?: PhotoStore;
+  /** The public push key browsers subscribe with; the push endpoints answer UPSTREAM_UNAVAILABLE without it. */
+  pushKey?: () => Promise<string>;
   /** Resolves the caller; production reads API Gateway JWT claims. */
   identify?: (c: Context) => AuthUser | null;
 };
@@ -112,6 +117,9 @@ type Env = { Variables: { user: AuthUser } };
 
 /** perUser here is only a fallback; the plan decides it per request. */
 export const DEFAULT_SCAN_LIMITS: ScanLimits = { perUser: 3, global: 300 };
+
+/** A device that has not opened FoodLog for this long stops getting reminders. */
+const PUSH_DEVICE_DAYS = 180;
 
 const fail = (code: ErrorCode, message: string, details?: unknown): never => {
   throw new DomainError(code, message, details);
@@ -426,6 +434,26 @@ export function createApp(deps: Deps) {
 
   app.delete('/weight/:date', async (c) => {
     await repo.deleteWeight(c.get('user').sub, parse(IsoDateSchema, c.req.param('date')));
+    return c.body(null, 204);
+  });
+
+  // ---- meal reminders: devices that asked for a push at 9, 14 and 19 local time ----
+  app.get('/push', async (c) => {
+    if (!deps.pushKey) return fail('UPSTREAM_UNAVAILABLE', 'push is not configured');
+    const body: PushKeyResponse = { publicKey: await deps.pushKey() };
+    return c.json(body);
+  });
+
+  app.put('/push', async (c) => {
+    const req = parse(PushSubscriptionSchema, await c.req.json().catch(() => null));
+    const expiresAt = Math.floor(clock().getTime() / 1000) + PUSH_DEVICE_DAYS * 86_400;
+    await repo.putPushDevice({ ...req, uid: c.get('user').sub, updatedAt: nowIso() }, expiresAt);
+    return c.body(null, 204);
+  });
+
+  app.delete('/push', async (c) => {
+    const { endpoint } = parse(PushUnsubscribeSchema, await c.req.json().catch(() => null));
+    await repo.deletePushDevice(c.get('user').sub, endpoint);
     return c.body(null, 204);
   });
 

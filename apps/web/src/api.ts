@@ -26,6 +26,8 @@ import type {
   ItemType,
   PhotoResponse,
   PhotoUploadResponse,
+  PushKeyResponse,
+  PushSubscriptionRequest,
 } from '@foodlog/contracts';
 import { photoToJpegBlob } from './photo';
 
@@ -117,6 +119,9 @@ export const api = {
   putMoveGoal: (goalKcal: number) => request<{ goalKcal: number }>('PUT', '/activity/goal', { goalKcal }),
   connectActivity: (timeZone: string) => request<ConnectActivityResponse>('POST', '/activity/connect', { timeZone }),
   disconnectActivity: () => request<undefined>('DELETE', '/activity/connect'),
+  pushKey: () => request<PushKeyResponse>('GET', '/push'),
+  savePush: (body: PushSubscriptionRequest) => request<undefined>('PUT', '/push', body),
+  deletePush: (endpoint: string) => request<undefined>('DELETE', '/push', { endpoint }),
   deleteMyData: () => request<undefined>('DELETE', '/me'),
   /** Shrinks the photo, uploads it straight to storage, then attaches it to the item. */
   setPhoto: async (type: ItemType, id: string, file: File): Promise<PhotoResponse> => {

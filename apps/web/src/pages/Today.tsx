@@ -8,6 +8,7 @@ import { ErrorNote, MacroLine, Sheet, Skeleton, kcalText } from '../components';
 import { mealLabel, dateTitle, grams, kcal, localDate, shiftDate } from '../format';
 import { navigate, useLocation } from '../router';
 import { Bowl } from '../Bowl';
+import { RemindersOffer } from '../Reminders';
 import { MacroRings } from '../MacroRings';
 import { BurnedCard } from '../BurnedCard';
 
@@ -42,6 +43,7 @@ export function TodayPage() {
                   </span>
                 </a>
               )}
+              <RemindersOffer />
               {MEALS.slice(0, 2).map((meal) => <MealSection key={meal} meal={meal} day={data} onEdit={setEditing} />)}
             </div>
             <div className="ot-col">
