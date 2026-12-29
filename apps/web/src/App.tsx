@@ -9,6 +9,7 @@ import { refreshPush } from './push';
 import { navigate, useLocation } from './router';
 import { TodayPage } from './pages/Today';
 import { AddPage } from './pages/Add';
+import { AssistantPage } from './pages/Assistant';
 import { PlatePage } from './pages/Plate';
 import { ProductFormPage } from './pages/ProductForm';
 import { AdminPage } from './pages/Admin';
@@ -99,6 +100,7 @@ export function App() {
 
   let page: React.ReactNode;
   if (path === '/add') page = <AddPage />;
+  else if (path === '/chat') page = <AssistantPage />;
   else if (path === '/plate') page = <PlatePage />;
   else if (path === '/products/new') page = <ProductFormPage />;
   else if (path === '/catalog') page = <CatalogPage />;

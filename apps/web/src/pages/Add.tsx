@@ -1,7 +1,7 @@
 import { tr } from '../i18n';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Camera, PackagePlus, ScanBarcode, Search } from 'lucide-react';
+import { ArrowLeft, Camera, MessageCircle, PackagePlus, ScanBarcode, Search } from 'lucide-react';
 import { MealSchema } from '@foodlog/contracts';
 import { ApiError, api } from '../api';
 import { ErrorNote, Header, MacroLine, Skeleton } from '../components';
@@ -66,6 +66,13 @@ export function AddPage() {
           <span className="ot-row__body">
             <span className="ot-row__title">{tr('Сфотографувати страву')}</span>
             <span className="ot-row__sub">{tr('ШІ розпізнає страви та вагу')}</span>
+          </span>
+        </a>
+        <a className="ot-row fl-plate-entry" href="/chat" onClick={(e) => { e.preventDefault(); navigate('/chat'); }}>
+          <span className="ot-row__icon"><MessageCircle className="ot-icon" /></span>
+          <span className="ot-row__body">
+            <span className="ot-row__title">{tr('Написати помічнику')}</span>
+            <span className="ot-row__sub">{tr('«200 г рису і філе», і він запише сам')}</span>
           </span>
         </a>
         <ErrorNote error={results.error ?? scanError} />

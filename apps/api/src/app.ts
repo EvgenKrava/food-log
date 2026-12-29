@@ -3,6 +3,10 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ulid } from 'ulid';
 import {
+  AssistantRequestSchema,
+  WeightNoteRequestSchema,
+  type AssistantMessage,
+  type AssistantMessagesResponse,
   ActivityQuerySchema,
   ActivityTokenSchema,
   ConnectActivityRequestSchema,
@@ -17,6 +21,7 @@ import {
   type ItemType,
   type PhotoResponse,
   CreateDiaryEntryRequestSchema,
+  type CreateDiaryEntryRequest,
   CreateDishRequestSchema,
   UlidSchema,
   UpdateDishRequestSchema,
@@ -34,14 +39,17 @@ import {
   ScanImageRequestSchema,
   LogPlateRequestSchema,
   PlateScanRequestSchema,
+  type LogPlateRequest,
   type LogPlateResponse,
   type PlateScanResponse,
   type ScanResponse,
   PutProfileRequestSchema,
   PutWeightRequestSchema,
   SearchQuerySchema,
+  type SearchQuery,
   StatsQuerySchema,
   UpdateDiaryEntryRequestSchema,
+  type UpdateDiaryEntryRequest,
   UpdateProductRequestSchema,
   WeightQuerySchema,
   type CatalogItem,
@@ -77,9 +85,11 @@ import {
   summarizeDay,
   sumNutrients,
 } from '@foodlog/domain';
+import { askAssistant, noteWeight, type AssistantDeps } from './assistant.ts';
 import { DEFAULT_PLAN_LIMITS, UPGRADE_URL, limitsFor, type PlanLimits } from './plans.ts';
 import { ACCESS_GROUP, ADMIN_GROUP, claimsFrom, type AuthUser } from './auth.ts';
 import type {
+  ChatModel,
   Clock,
   FoodFacts,
   LabelReader,
@@ -103,6 +113,8 @@ export type Deps = {
   /** Estimates the foods on a plate photo; shares the label scans' daily limits. */
   plates?: PlateReader;
   scanLimits?: ScanLimits;
+  /** Powers the assistant chat; its endpoints answer UPSTREAM_UNAVAILABLE without it. */
+  assistant?: ChatModel;
   /** false while payments are paused: no Free/Plus limits beyond an abuse cap, and no upgrade offers. Default true. */
   paymentsEnabled?: boolean;
   /** Item photos; the photo endpoints answer UPSTREAM_UNAVAILABLE without it. */
@@ -117,6 +129,12 @@ type Env = { Variables: { user: AuthUser } };
 
 /** perUser here is only a fallback; the plan decides it per request. */
 export const DEFAULT_SCAN_LIMITS: ScanLimits = { perUser: 3, global: 300 };
+
+/** Assistant messages per UTC day: an abuse cap that also bounds the model bill. */
+const CHAT_LIMITS: ScanLimits = { perUser: 100, global: 500 };
+const CHAT_DAYS = 90;
+const CHAT_SHOWN = 60;
+const CHAT_REMEMBERED = 12;
 
 /** A device that has not opened FoodLog for this long stops getting reminders. */
 const PUSH_DEVICE_DAYS = 180;
@@ -484,10 +502,8 @@ export function createApp(deps: Deps) {
     c.json(await dayView(c.get('user').sub, parse(IsoDateSchema, c.req.param('date')))),
   );
 
-  app.post('/diary/:date/entries', async (c) => {
-    const uid = c.get('user').sub;
-    const date = parse(IsoDateSchema, c.req.param('date'));
-    const req = parse(CreateDiaryEntryRequestSchema, await c.req.json());
+  async function addEntry(user: AuthUser, date: IsoDate, req: CreateDiaryEntryRequest): Promise<DiaryEntry> {
+    const uid = user.sub;
     const source =
       req.item.type === 'dish'
         ? await resolveDish(req.item.id, uid)
@@ -504,15 +520,23 @@ export function createApp(deps: Deps) {
       nutrients: scaleNutrients(source.per100g, req.grams),
       createdAt: nowIso(),
     };
-    await repo.putEntry(uid, entry, await expiresFor(c.get('user'), date));
-    return c.json(entry, 201);
+    await repo.putEntry(uid, entry, await expiresFor(user, date));
+    return entry;
+  }
+
+  app.post('/diary/:date/entries', async (c) => {
+    const date = parse(IsoDateSchema, c.req.param('date'));
+    const req = parse(CreateDiaryEntryRequestSchema, await c.req.json());
+    return c.json(await addEntry(c.get('user'), date, req), 201);
   });
 
-  app.patch('/diary/:date/entries/:id', async (c) => {
-    const uid = c.get('user').sub;
-    const date = parse(IsoDateSchema, c.req.param('date'));
-    const req = parse(UpdateDiaryEntryRequestSchema, await c.req.json());
-    const entry = await repo.getEntry(uid, date, c.req.param('id'));
+  async function changeEntry(
+    user: AuthUser,
+    date: IsoDate,
+    id: string,
+    req: UpdateDiaryEntryRequest,
+  ): Promise<DiaryEntry> {
+    const entry = await repo.getEntry(user.sub, date, id);
     if (!entry) return fail('NOT_FOUND', 'Entry not found');
     const grams = req.grams ?? entry.grams;
     const updated: DiaryEntry = {
@@ -521,8 +545,14 @@ export function createApp(deps: Deps) {
       grams,
       nutrients: scaleNutrients(entry.per100g, grams),
     };
-    await repo.putEntry(uid, updated, await expiresFor(c.get('user'), date));
-    return c.json(updated);
+    await repo.putEntry(user.sub, updated, await expiresFor(user, date));
+    return updated;
+  }
+
+  app.patch('/diary/:date/entries/:id', async (c) => {
+    const date = parse(IsoDateSchema, c.req.param('date'));
+    const req = parse(UpdateDiaryEntryRequestSchema, await c.req.json());
+    return c.json(await changeEntry(c.get('user'), date, c.req.param('id'), req));
   });
 
   app.delete('/diary/:date/entries/:id', async (c) => {
@@ -611,11 +641,9 @@ export function createApp(deps: Deps) {
 
   app.get('/recents', async (c) => c.json({ items: await recents(c.get('user').sub) }));
 
-  app.get('/search', async (c) => {
-    const uid = c.get('user').sub;
-    const q = parse(SearchQuerySchema, c.req.query());
+  async function searchItems(uid: string, q: SearchQuery): Promise<CatalogItem[]> {
     const query = q.q.trim();
-    if (!query) return c.json({ items: await recents(uid) });
+    if (!query) return recents(uid);
     const [ownDishes, shared, photos] = await Promise.all([
       q.type === 'product' ? Promise.resolve([]) : repo.listOwnDishes(uid),
       repo.listCatalog('approved'),
@@ -625,7 +653,7 @@ export function createApp(deps: Deps) {
     const dishes = [...ownDishes, ...othersDishes]
       .filter((d) => matchesAllPrefixes(d.name, query))
       .map((d) => dishItem(d, uid, photos));
-    if (q.type === 'dish') return c.json({ items: dishes });
+    if (q.type === 'dish') return dishes;
 
     const barcode = /^\d{8,14}$/.test(query) ? normalizeBarcode(query) : undefined;
     const [own, remote] = await Promise.all([
@@ -646,8 +674,12 @@ export function createApp(deps: Deps) {
       ...mine.map((p) => toCatalogItem(p, uid, photos)),
       ...remote.map((o) => toCatalogItem(offToStored(o, now), uid, photos)),
     ];
-    return c.json({ items: items.slice(0, 40) });
-  });
+    return items.slice(0, 40);
+  }
+
+  app.get('/search', async (c) =>
+    c.json({ items: await searchItems(c.get('user').sub, parse(SearchQuerySchema, c.req.query())) }),
+  );
 
   app.get('/products/barcode/:ean', async (c) => {
     const uid = c.get('user').sub;
@@ -871,11 +903,14 @@ export function createApp(deps: Deps) {
 
   // Each checked food becomes a private product of the caller, so it shows up in recents and
   // "My products" for next time. A private product of the same name is reused with the new values.
-  app.post('/diary/:date/plate', async (c) => {
-    const user = c.get('user');
+  async function logFoods(
+    user: AuthUser,
+    date: IsoDate,
+    req: LogPlateRequest,
+    /** `mine`: the values the person already has for that name win over the ones in the request. */
+    values: 'request' | 'mine' = 'request',
+  ): Promise<DiaryEntry[]> {
     const uid = user.sub;
-    const date = parse(IsoDateSchema, c.req.param('date'));
-    const req = parse(LogPlateRequestSchema, await c.req.json());
     const own = new Map<string, StoredProduct>();
     for (const p of await repo.listOwnProducts(uid)) {
       if (p.status === 'private' && !p.barcode) own.set(plateNameKey(p.name), p);
@@ -887,7 +922,7 @@ export function createApp(deps: Deps) {
       const key = plateNameKey(item.name);
       const existing = own.get(key);
       const product: StoredProduct = existing
-        ? { ...existing, per100g: item.per100g, updatedAt: now }
+        ? { ...existing, per100g: values === 'mine' ? existing.per100g : item.per100g, updatedAt: now }
         : {
             id: ulid(clock().getTime()),
             name: item.name,
@@ -914,8 +949,86 @@ export function createApp(deps: Deps) {
       await repo.putEntry(uid, entry, expiresAt);
       entries.push(entry);
     }
-    const body: LogPlateResponse = { entries };
+    return entries;
+  }
+
+  app.post('/diary/:date/plate', async (c) => {
+    const date = parse(IsoDateSchema, c.req.param('date'));
+    const req = parse(LogPlateRequestSchema, await c.req.json());
+    const body: LogPlateResponse = { entries: await logFoods(c.get('user'), date, req) };
     return c.json(body, 201);
+  });
+
+  // ---- the assistant: a chat that reads and writes this person's diary ----
+  const assistantDeps = (user: AuthUser): AssistantDeps => ({
+    model: deps.assistant ?? fail('UPSTREAM_UNAVAILABLE', 'the assistant is not configured'),
+    day: (date) => dayView(user.sub, date),
+    entries: (from, to) => repo.listEntries(user.sub, from, to),
+    weights: (from, to) => repo.listWeights(user.sub, from, to),
+    profile: () => repo.getProfile(user.sub),
+    recents: () => recents(user.sub),
+    search: (q) => searchItems(user.sub, { q, type: 'all' }),
+    addEntry: (date, req) => addEntry(user, date, req),
+    logFoods: (date, req) => logFoods(user, date, req, 'mine'),
+    changeEntry: (date, id, req) => changeEntry(user, date, id, req),
+    deleteEntry: (date, id) => repo.deleteEntry(user.sub, date, id),
+    saveWeight: async (entry) => repo.putWeight(user.sub, entry, await expiresFor(user, entry.date)),
+  });
+
+  async function consumeChat(user: AuthUser): Promise<void> {
+    const twoDays = Math.floor(clock().getTime() / 1000) + 2 * 86_400;
+    if (!(await repo.consumeScanQuota(user.sub, today(), CHAT_LIMITS, twoDays, 'chat'))) {
+      fail('QUOTA_EXCEEDED', 'daily message limit reached', { limit: CHAT_LIMITS.perUser });
+    }
+  }
+
+  const chatMessage = (at: number, m: Pick<AssistantMessage, 'role' | 'text' | 'actions'>): AssistantMessage => ({
+    id: ulid(at),
+    createdAt: new Date(at).toISOString(),
+    ...m,
+  });
+  const saveChat = (uid: string, m: AssistantMessage) =>
+    repo.putChat(uid, m, Math.floor(clock().getTime() / 1000) + CHAT_DAYS * 86_400);
+
+  app.get('/assistant/messages', async (c) => {
+    const body: AssistantMessagesResponse = { messages: await repo.listChat(c.get('user').sub, CHAT_SHOWN) };
+    return c.json(body);
+  });
+
+  app.post('/assistant/messages', async (c) => {
+    const user = c.get('user');
+    const req = parse(AssistantRequestSchema, await c.req.json().catch(() => null));
+    const assistant = assistantDeps(user);
+    await consumeChat(user);
+    const history = await repo.listChat(user.sub, CHAT_REMEMBERED);
+    const asked = clock().getTime();
+    const answer = await askAssistant(assistant, req, history);
+    // Saved together and only now: a question that got no answer is simply asked again.
+    const question = chatMessage(asked, { role: 'user', text: req.text, actions: [] });
+    const reply = chatMessage(Math.max(clock().getTime(), asked + 1), { role: 'assistant', ...answer });
+    await saveChat(user.sub, question);
+    await saveChat(user.sub, reply);
+    const body: AssistantMessagesResponse = { messages: [question, reply] };
+    return c.json(body, 201);
+  });
+
+  /** The assistant's reaction to a weight the person has just saved; it lands in the chat as well. */
+  app.post('/assistant/weight', async (c) => {
+    const user = c.get('user');
+    const req = parse(WeightNoteRequestSchema, await c.req.json().catch(() => null));
+    const assistant = assistantDeps(user);
+    await consumeChat(user);
+    const text = await noteWeight(assistant, req);
+    if (text === null) return fail('NOT_FOUND', 'No weight saved for this day');
+    const message = chatMessage(clock().getTime(), { role: 'assistant', text, actions: [] });
+    await saveChat(user.sub, message);
+    const body: AssistantMessagesResponse = { messages: [message] };
+    return c.json(body, 201);
+  });
+
+  app.delete('/assistant/messages', async (c) => {
+    await repo.clearChat(c.get('user').sub);
+    return c.body(null, 204);
   });
 
   // ---- moderation: the author publishes, an admin approves, rejects or hides ----

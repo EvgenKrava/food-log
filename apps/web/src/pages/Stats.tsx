@@ -6,6 +6,7 @@ import { tr, activeLocale, intlTag } from '../i18n';
 import { api } from '../api';
 import { BodyHero } from '../BodyHero';
 import { RingCalendar } from '../RingCalendar';
+import { TypingDots } from './Assistant';
 import { WeightChart } from '../WeightChart';
 import { bmiOf } from '../body';
 import { ErrorNote, Skeleton, kcalText } from '../components';
@@ -105,10 +106,15 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
   const profile = profileQuery.data?.profile;
   const [day, setDay] = useState<number | null>(null);
   const [kg, setKg] = useState('');
+  const weightNote = useMutation({
+    mutationFn: () => api.weightNote({ date: today, language: activeLocale() }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['chat'] }),
+  });
   const addWeight = useMutation({
     mutationFn: () => api.putWeight(today, toKg(kg)),
     onSuccess: () => {
       setKg('');
+      weightNote.mutate();
       void qc.invalidateQueries({ queryKey: ['weights'] });
       void qc.invalidateQueries({ queryKey: ['profile'] });
       void qc.invalidateQueries({ queryKey: ['day'] });
@@ -161,6 +167,14 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
                 <button className="ot-btn" disabled={!validKg(toKg(kg)) || addWeight.isPending}>{tr('Зберегти')}</button>
               </form>
               <ErrorNote error={addWeight.error} />
+              {/* A failed reaction is not worth an error: the weight itself is saved. */}
+              {weightNote.isPending && <TypingDots />}
+              {weightNote.data?.messages.map((m) => (
+                <div key={m.id} className="fl-weight-note" role="status">
+                  <p>{m.text}</p>
+                  <a className="ot-btn ot-btn--soft" href="/chat" onClick={(e) => { e.preventDefault(); navigate('/chat'); }}>{tr('Відповісти')}</a>
+                </div>
+              ))}
               {profile && <GoalWeight key={goal} profile={profile} />}
               <p className="ot-hint">{goal === undefined ? tr('Силует приблизний, за зростом і вагою.') : tr('Пунктир: ваша ціль. Силует приблизний, за зростом і вагою.')}</p>
             </section>

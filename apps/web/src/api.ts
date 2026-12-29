@@ -1,5 +1,8 @@
 import { tr } from './i18n';
 import type {
+  AssistantMessagesResponse,
+  AssistantRequest,
+  WeightNoteRequest,
   ActivityResponse,
   ConnectActivityResponse,
   CatalogItem,
@@ -122,6 +125,10 @@ export const api = {
   pushKey: () => request<PushKeyResponse>('GET', '/push'),
   savePush: (body: PushSubscriptionRequest) => request<undefined>('PUT', '/push', body),
   deletePush: (endpoint: string) => request<undefined>('DELETE', '/push', { endpoint }),
+  chat: () => request<AssistantMessagesResponse>('GET', '/assistant/messages'),
+  askAssistant: (body: AssistantRequest) => request<AssistantMessagesResponse>('POST', '/assistant/messages', body),
+  weightNote: (body: WeightNoteRequest) => request<AssistantMessagesResponse>('POST', '/assistant/weight', body),
+  clearChat: () => request<undefined>('DELETE', '/assistant/messages'),
   deleteMyData: () => request<undefined>('DELETE', '/me'),
   /** Shrinks the photo, uploads it straight to storage, then attaches it to the item. */
   setPhoto: async (type: ItemType, id: string, file: File): Promise<PhotoResponse> => {

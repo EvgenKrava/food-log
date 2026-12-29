@@ -1,5 +1,5 @@
-import type { BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
-import type { CatalogStatus, Repository, ScanLimits, StoredActivity, StoredDish, StoredHook, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
+import type { AssistantMessage, BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
+import type { CatalogStatus, QuotaKind, Repository, ScanLimits, StoredActivity, StoredDish, StoredHook, StoredPhoto, StoredProduct, StoredPushDevice } from './ports.ts';
 
 /** In-memory Repository for tests and local development. */
 export class MemoryRepository implements Repository {
@@ -142,16 +142,31 @@ export class MemoryRepository implements Repository {
   }
 
   async deleteUserData(uid: string) {
-    for (const map of [this.entries, this.weights, this.photos, this.burned, this.pushDevices]) {
+    for (const map of [this.entries, this.weights, this.photos, this.burned, this.pushDevices, this.chat]) {
       for (const k of [...map.keys()]) if (k.startsWith(`${uid}#`)) map.delete(k);
     }
     this.profiles.delete(uid);
     this.activity.delete(uid);
   }
 
-  async consumeScanQuota(uid: string, day: IsoDate, limits: ScanLimits) {
-    const userKey = `${day}#${uid}`;
-    const globalKey = `${day}#GLOBAL`;
+  readonly chat = new Map<string, { message: AssistantMessage; expiresAt: number }>();
+  async listChat(uid: string, limit: number) {
+    return [...this.chat.entries()]
+      .filter(([k]) => k.startsWith(`${uid}#`))
+      .map(([, v]) => v.message)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .slice(-limit);
+  }
+  async putChat(uid: string, message: AssistantMessage, expiresAt: number) {
+    this.chat.set(`${uid}#${message.id}`, { message, expiresAt });
+  }
+  async clearChat(uid: string) {
+    for (const k of [...this.chat.keys()]) if (k.startsWith(`${uid}#`)) this.chat.delete(k);
+  }
+
+  async consumeScanQuota(uid: string, day: IsoDate, limits: ScanLimits, _expiresAt: number, kind: QuotaKind = 'scan') {
+    const userKey = `${kind}#${day}#${uid}`;
+    const globalKey = `${kind}#${day}#GLOBAL`;
     const user = this.scanCounts.get(userKey) ?? 0;
     const all = this.scanCounts.get(globalKey) ?? 0;
     if (user >= limits.perUser || all >= limits.global) return false;

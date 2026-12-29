@@ -10,9 +10,10 @@ import {
   type QueryCommandInput,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
+import type { AssistantMessage, BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
 import type {
   CatalogStatus,
+  QuotaKind,
   Repository,
   ScanLimits,
   StoredActivity,
@@ -386,11 +387,16 @@ export class DynamoRepository implements Repository {
   }
 
   async deleteUserData(uid: string) {
-    const keys = await this.queryAll({
-      KeyConditionExpression: 'pk = :pk',
-      ExpressionAttributeValues: { ':pk': userPk(uid) },
-      ProjectionExpression: 'pk, sk',
-    });
+    await this.deleteKeys(
+      await this.queryAll({
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': userPk(uid) },
+        ProjectionExpression: 'pk, sk',
+      }),
+    );
+  }
+
+  private async deleteKeys(keys: Item[]) {
     for (let i = 0; i < keys.length; i += 25) {
       let requests = keys.slice(i, i + 25).map((k) => ({ DeleteRequest: { Key: k } }));
       while (requests.length > 0) {
@@ -402,12 +408,45 @@ export class DynamoRepository implements Repository {
     }
   }
 
+  // Message ids are ULIDs, so the sort key is also the order of the conversation.
+  async listChat(uid: string, limit: number) {
+    const res = await this.db.send(
+      new QueryCommand({
+        TableName: this.table,
+        KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)',
+        ExpressionAttributeValues: { ':pk': userPk(uid), ':p': 'CHAT#' },
+        ScanIndexForward: false,
+        Limit: limit,
+      }),
+    );
+    return (res.Items ?? []).map((i) => strip<AssistantMessage>(i, KEY_ATTRS)).reverse();
+  }
+
+  async putChat(uid: string, message: AssistantMessage, expiresAt: number) {
+    await this.db.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...message, pk: userPk(uid), sk: `CHAT#${message.id}`, ttl: expiresAt },
+      }),
+    );
+  }
+
+  async clearChat(uid: string) {
+    await this.deleteKeys(
+      await this.queryAll({
+        KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)',
+        ExpressionAttributeValues: { ':pk': userPk(uid), ':p': 'CHAT#' },
+        ProjectionExpression: 'pk, sk',
+      }),
+    );
+  }
+
   // Kept outside USER#<uid> on purpose: deleting your data must not reset today's scan count.
-  async consumeScanQuota(uid: string, day: IsoDate, limits: ScanLimits, expiresAt: number) {
+  async consumeScanQuota(uid: string, day: IsoDate, limits: ScanLimits, expiresAt: number, kind: QuotaKind = 'scan') {
     const bump = (sk: string, limit: number) => ({
       Update: {
         TableName: this.table,
-        Key: { pk: `QUOTA#scan#${day}`, sk },
+        Key: { pk: `QUOTA#${kind}#${day}`, sk },
         UpdateExpression: 'ADD n :one SET #ttl = :ttl',
         ConditionExpression: 'attribute_not_exists(n) OR n < :limit',
         ExpressionAttributeNames: { '#ttl': 'ttl' },
