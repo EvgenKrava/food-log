@@ -16,10 +16,22 @@ export function MacroRings({ rings }: { rings: readonly Ring[] }) {
   );
 }
 
-function RingShape({ ring, r }: { ring: Ring; r: number }) {
-  const arc = ringArc(ring.share, r, STROKE);
+/** Apple's Move colour, so the ring reads the same as in the Fitness app. */
+export const BURN_COLOR = '#f0144f';
+
+/** The single ring of burned calories against the day's goal. */
+export function BurnRing({ share, className }: { share: number; className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 120 120" aria-hidden="true">
+      <RingShape ring={{ key: 'burned', color: BURN_COLOR, share }} r={49} stroke={20} />
+    </svg>
+  );
+}
+
+function RingShape({ ring, r, stroke = STROKE }: { ring: Ring; r: number; stroke?: number }) {
+  const arc = ringArc(ring.share, r, stroke);
   const around = 2 * Math.PI * r;
-  const circle = { cx: 60, cy: 60, r, fill: 'none', strokeWidth: STROKE };
+  const circle = { cx: 60, cy: 60, r, fill: 'none', strokeWidth: stroke };
   return (
     <g style={{ ['--c' as string]: ring.color }} transform="rotate(-90 60 60)">
       <circle {...circle} className="fl-rings__track" />
@@ -35,7 +47,7 @@ function RingShape({ ring, r }: { ring: Ring; r: number }) {
       {arc && arc.lapTip !== null && (
         <g transform={`rotate(${arc.lapTip} 60 60)`}>
           {/* The shadow lies just ahead of the tip; the tail behind the tip hides its other half. */}
-          <circle className="fl-rings__shadow" cx={60 + r} cy={60 + 3} r={STROKE / 2} />
+          <circle className="fl-rings__shadow" cx={60 + r} cy={60 + 3} r={stroke / 2} />
           <circle
             {...circle}
             className="fl-rings__arc"

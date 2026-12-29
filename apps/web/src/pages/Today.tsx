@@ -9,6 +9,7 @@ import { mealLabel, dateTitle, grams, kcal, localDate, shiftDate } from '../form
 import { navigate, useLocation } from '../router';
 import { Bowl } from '../Bowl';
 import { MacroRings } from '../MacroRings';
+import { BurnedCard } from '../BurnedCard';
 
 export function TodayPage() {
   const { query } = useLocation();
@@ -31,6 +32,7 @@ export function TodayPage() {
           <div className="ot-cols">
             <div className="ot-col">
               <Macros totals={data.totals} targets={t} />
+              {data.burned && <BurnedCard burned={data.burned} today={date === localDate()} />}
               {!t && (
                 <a className="ot-row" href="/profile" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
                   <span className="ot-row__icon"><Target className="ot-icon" /></span>

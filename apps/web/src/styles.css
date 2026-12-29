@@ -69,3 +69,14 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-share .ot-btn { position: relative; }
 .fl-share .ot-btn::after { content: ''; position: absolute; inset: -8px 0; }
 .fl-item .ot-row__sub { white-space: normal; }
+
+/* Burned calories */
+.fl-burned { --c: #f0144f; display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.fl-burned__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 18px; color: inherit; text-decoration: none; }
+.fl-burned__ring { flex: none; width: 76px; height: 76px; }
+.fl-burned__text { display: flex; flex-direction: column; min-width: 0; }
+.fl-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.fl-week button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; border: 0; border-radius: var(--ot-r-md); background: none; font: inherit; font-size: 12px; font-weight: 800; color: var(--ot-mut); cursor: pointer; }
+.fl-week svg { width: 100%; max-width: 44px; }
+.fl-week .is-today { color: var(--ot-ink); background: var(--ot-surface-2); }
+.fl-setup ol { margin: 0; padding-left: 22px; list-style: decimal; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 21px; }

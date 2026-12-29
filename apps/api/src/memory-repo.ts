@@ -1,5 +1,5 @@
-import type { DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
-import type { CatalogStatus, Repository, ScanLimits, StoredDish, StoredPhoto, StoredProduct } from './ports.ts';
+import type { BurnedDay, DiaryEntry, IsoDate, ItemType, Profile, WeightEntry } from '@foodlog/contracts';
+import type { CatalogStatus, Repository, ScanLimits, StoredActivity, StoredDish, StoredHook, StoredPhoto, StoredProduct } from './ports.ts';
 
 /** In-memory Repository for tests and local development. */
 export class MemoryRepository implements Repository {
@@ -98,11 +98,44 @@ export class MemoryRepository implements Repository {
     this.weights.delete(`${uid}#${date}`);
   }
 
+  readonly activity = new Map<string, StoredActivity>();
+  readonly burned = new Map<string, { day: BurnedDay; expiresAt: number | undefined }>();
+  readonly hooks = new Map<string, StoredHook>();
+
+  async getActivity(uid: string) {
+    return this.activity.get(uid) ?? null;
+  }
+  async putActivity(uid: string, activity: StoredActivity) {
+    this.activity.set(uid, activity);
+  }
+  async getBurned(uid: string, date: IsoDate) {
+    return this.burned.get(`${uid}#${date}`)?.day ?? null;
+  }
+  async listBurned(uid: string, from: IsoDate, to: IsoDate) {
+    return [...this.burned.entries()]
+      .filter(([k, v]) => k.startsWith(`${uid}#`) && v.day.date >= from && v.day.date <= to)
+      .map(([, v]) => v.day)
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+  async putBurned(uid: string, day: BurnedDay, expiresAt: number | undefined) {
+    this.burned.set(`${uid}#${day.date}`, { day, expiresAt });
+  }
+  async getHook(tokenHash: string) {
+    return this.hooks.get(tokenHash) ?? null;
+  }
+  async putHook(tokenHash: string, hook: StoredHook) {
+    this.hooks.set(tokenHash, hook);
+  }
+  async deleteHook(tokenHash: string) {
+    this.hooks.delete(tokenHash);
+  }
+
   async deleteUserData(uid: string) {
-    for (const map of [this.entries, this.weights, this.photos]) {
+    for (const map of [this.entries, this.weights, this.photos, this.burned]) {
       for (const k of [...map.keys()]) if (k.startsWith(`${uid}#`)) map.delete(k);
     }
     this.profiles.delete(uid);
+    this.activity.delete(uid);
   }
 
   async consumeScanQuota(uid: string, day: IsoDate, limits: ScanLimits) {
