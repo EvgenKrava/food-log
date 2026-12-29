@@ -1,6 +1,7 @@
 import { GetParameterCommand, ParameterNotFound, SSMClient } from '@aws-sdk/client-ssm';
 import { handle } from 'hono/aws-lambda';
 import { createApp } from './app.ts';
+import { BedrockChatModel } from './chat-model.ts';
 import { DynamoRepository } from './dynamo-repo.ts';
 import { BedrockLabelReader } from './label-reader.ts';
 import { BedrockPlateReader } from './plate-reader.ts';
@@ -52,6 +53,7 @@ const app = createApp({
   ...(photoBucket && publicUrl ? { photos: new S3PhotoStore(photoBucket, publicUrl) } : {}),
   labels: new BedrockLabelReader(process.env.LABEL_MODEL || undefined),
   plates: new BedrockPlateReader(process.env.PLATE_MODEL || process.env.LABEL_MODEL || undefined),
+  assistant: new BedrockChatModel(process.env.ASSISTANT_MODEL || undefined),
   scanLimits: {
     perUser: 3,
     global: Number(process.env.SCAN_LIMIT_GLOBAL ?? 300),

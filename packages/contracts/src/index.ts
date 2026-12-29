@@ -16,3 +16,4 @@ export * from './photos.ts';
 export * from './plate.ts';
 export * from './activity.ts';
 export * from './push.ts';
+export * from './assistant.ts';

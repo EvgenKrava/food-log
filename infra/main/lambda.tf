@@ -68,6 +68,14 @@ data "aws_iam_policy_document" "api" {
       "arn:aws:bedrock:*:${local.account_id}:inference-profile/*anthropic*",
     ]
   }
+  # The assistant chat: exactly the chosen model, called directly or through its inference profile.
+  statement {
+    actions = ["bedrock:InvokeModel"]
+    resources = [
+      "arn:aws:bedrock:*::foundation-model/${replace(var.assistant_model, "/^(global|us|eu|apac)\\./", "")}",
+      "arn:aws:bedrock:*:${local.account_id}:inference-profile/${var.assistant_model}",
+    ]
+  }
 }
 
 resource "aws_iam_role_policy" "api" {
@@ -83,7 +91,7 @@ resource "aws_lambda_function" "api" {
   architectures    = ["arm64"]
   filename         = data.archive_file.api.output_path
   source_code_hash = data.archive_file.api.output_base64sha256
-  # A label scan waits on the model for a few seconds; API Gateway caps the request at 30 s.
+  # A label scan or the assistant waits on the model; API Gateway caps the request at 30 s.
   timeout     = 28
   memory_size = 512
   environment {
@@ -94,6 +102,7 @@ resource "aws_lambda_function" "api" {
       PHOTO_BUCKET      = aws_s3_bucket.photos.bucket
       PUBLIC_URL        = local.app_url
       PUSH_KEYS_PARAM   = local.push_keys_param
+      ASSISTANT_MODEL   = var.assistant_model
     }
   }
   depends_on = [aws_cloudwatch_log_group.api]

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Apple, ChevronLeft, ChevronRight, Coffee, Plus, Soup, Target, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { Apple, ChevronLeft, ChevronRight, Coffee, MessageCircle, Plus, Soup, Target, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { MEALS, type DiaryDay, type DiaryEntry, type Meal, type Nutrients, type Targets } from '@foodlog/contracts';
 import { tr } from '../i18n';
 import { api } from '../api';
@@ -33,6 +33,7 @@ export function TodayPage() {
         ) : (
           <div className="ot-cols">
             <div className="ot-col">
+              <AskRow />
               <Macros totals={data.totals} targets={t} />
               {data.burned && <BurnedCard burned={data.burned} today={date === localDate()} />}
               {!t && (
@@ -55,6 +56,16 @@ export function TodayPage() {
       </div>
       {editing && <EditEntrySheet entry={editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Looks like a message field, opens the chat: writing "200 g of rice" is the quickest way to log. */
+function AskRow() {
+  return (
+    <a className="fl-ask" href="/chat" onClick={(e) => { e.preventDefault(); navigate('/chat'); }}>
+      <MessageCircle className="ot-icon" />
+      <span>{tr('Напишіть, що ви з’їли, або спитайте')}</span>
+    </a>
   );
 }
 

@@ -36,3 +36,7 @@ Profile `yevhenii`, region `us-east-1`. Run `unset AWS_BEARER_TOKEN_BEDROCK` bef
 Meal reminders: an hourly EventBridge rule calls the API Lambda (`{ "job": "reminders" }`), which pushes to
 devices whose local time is 9, 14 or 19 (`packages/domain/src/reminders.ts`). The push keys live in SSM
 `/foodlog/push-keys`, created once by `scripts/ensure-push-keys.mjs`; replacing them cuts off every subscribed phone.
+
+The assistant chat (`apps/api/src/assistant.ts`) runs on the Bedrock model in the Terraform variable
+`assistant_model` through Converse, so switching the model needs no code. It only acts through its tools, which
+work on the caller's own diary; the numbers in the reaction to a new weight come from `weight-note.ts`, not the model.

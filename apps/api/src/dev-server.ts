@@ -4,6 +4,7 @@
 import { createServer } from 'node:http';
 import webpush from 'web-push';
 import { createApp } from './app.ts';
+import { BedrockChatModel } from './chat-model.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import { BedrockLabelReader } from './label-reader.ts';
 import { BedrockPlateReader } from './plate-reader.ts';
@@ -42,6 +43,7 @@ const app = createApp({
   clock: () => new Date(),
   labels: new BedrockLabelReader(process.env.LABEL_MODEL || undefined),
   plates: new BedrockPlateReader(process.env.PLATE_MODEL || process.env.LABEL_MODEL || undefined),
+  assistant: new BedrockChatModel(process.env.ASSISTANT_MODEL || undefined),
   identify: () => ({
     sub: '00000000-0000-4000-8000-000000000001',
     email: 'dev@localhost',

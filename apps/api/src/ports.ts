@@ -1,4 +1,5 @@
 import type {
+  AssistantMessage,
   BurnedDay,
   LabelReading,
   PlateLanguage,
@@ -114,11 +115,25 @@ export interface Repository {
   deleteUserData(uid: string): Promise<void>;
 
   /**
-   * Atomically counts one scan against the caller's and the service's daily limits.
+   * Atomically counts one AI request against the caller's and the service's daily limits.
    * Returns false (and counts nothing) when either limit is already reached.
    */
-  consumeScanQuota(uid: string, day: IsoDate, limits: ScanLimits, expiresAt: number): Promise<boolean>;
+  consumeScanQuota(
+    uid: string,
+    day: IsoDate,
+    limits: ScanLimits,
+    expiresAt: number,
+    /** Assistant messages are counted apart from photo scans. */
+    kind?: QuotaKind,
+  ): Promise<boolean>;
+
+  /** The latest `limit` messages with the assistant, oldest first. */
+  listChat(uid: string, limit: number): Promise<AssistantMessage[]>;
+  putChat(uid: string, message: AssistantMessage, expiresAt: number): Promise<void>;
+  clearChat(uid: string): Promise<void>;
 }
+
+export type QuotaKind = 'scan' | 'chat';
 
 /** Statuses the shared-catalog index tracks: the moderation queue and the public catalog. */
 export type CatalogStatus = 'pending' | 'approved';
@@ -139,6 +154,25 @@ export interface PlateReader {
 
 /** The person's own note about the food, and the language the food names come back in. */
 export type PlateHints = { note?: string; language: PlateLanguage };
+
+export type ChatBlock =
+  | { type: 'text'; text: string }
+  | { type: 'call'; id: string; name: string; input: unknown }
+  | { type: 'result'; id: string; text: string; isError: boolean };
+export type ChatMessage = { role: 'user' | 'assistant'; content: ChatBlock[] };
+export type ChatTool = { name: string; description: string; schema: Record<string, unknown> };
+export type ChatRequest = {
+  system: string;
+  messages: ChatMessage[];
+  tools: readonly ChatTool[];
+  maxTokens: number;
+  signal: AbortSignal;
+};
+
+/** A language model that can call tools; returns its text and calls for one turn. */
+export interface ChatModel {
+  reply(request: ChatRequest): Promise<ChatBlock[]>;
+}
 
 /** A product as Open Food Facts describes it, already validated and converted to per 100 g. */
 export type OffProduct = {
