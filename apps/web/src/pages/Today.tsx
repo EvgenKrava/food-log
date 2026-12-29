@@ -9,6 +9,7 @@ import { mealLabel, dateTitle, grams, kcal, localDate, shiftDate } from '../form
 import { navigate, useLocation } from '../router';
 import { Bowl } from '../Bowl';
 import { MacroRings } from '../MacroRings';
+import { MACROS } from '../macros';
 
 export function TodayPage() {
   const { query } = useLocation();
@@ -81,12 +82,6 @@ function DayHero({ date, onDate, day }: { date: string; onDate: (d: string) => v
     </header>
   );
 }
-
-const MACROS = [
-  { key: 'protein', color: '#7b5cff' },
-  { key: 'fat', color: '#e08a00' },
-  { key: 'carbs', color: '#1c8fb0' },
-] as const;
 
 function Macros({ totals, targets }: { totals: Nutrients; targets: Targets | null | undefined }) {
   const label = { protein: tr('Білки'), fat: tr('Жири'), carbs: tr('Вуглеводи') };

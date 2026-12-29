@@ -319,6 +319,19 @@ describe('profile and targets', () => {
     await call('PUT', '/profile', { ...body, targetsManual: true, targets });
     expect((await call('GET', '/diary/2026-11-18')).body.targets).toEqual(targets);
   });
+
+  it('keeps the goal weight until it is changed or removed', async () => {
+    const { call } = setup();
+    const goal = async () => (await call('GET', '/profile')).body.profile.goalWeightKg;
+    await call('PUT', '/weight/2026-11-18', { kg: 80 });
+    await call('PUT', '/profile', { ...body, goalWeightKg: 74.5 });
+    expect(await goal()).toBe(74.5);
+    await call('PUT', '/profile', body);
+    expect(await goal()).toBe(74.5);
+    await call('PUT', '/profile', { ...body, goalWeightKg: null });
+    expect(await goal()).toBeUndefined();
+    expect((await call('PUT', '/profile', { ...body, goalWeightKg: 5 })).status).toBe(400);
+  });
 });
 
 describe('search', () => {

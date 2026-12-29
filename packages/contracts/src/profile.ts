@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ManualTargetsSchema, TargetsSchema } from './nutrients.ts';
+import { WEIGHT_KG_MAX, WEIGHT_KG_MIN } from './weight.ts';
 
 export const SexSchema = z.enum(['male', 'female']);
 export type Sex = z.infer<typeof SexSchema>;
@@ -15,6 +16,8 @@ export type Locale = z.infer<typeof LocaleSchema>;
 
 export const AGE_MIN = 13;
 export const AGE_MAX = 100;
+
+const GoalWeightSchema = z.number().min(WEIGHT_KG_MIN).max(WEIGHT_KG_MAX);
 
 const BirthYearSchema = z
   .number()
@@ -39,6 +42,8 @@ export const PutProfileRequestSchema = BodyParamsSchema.extend({
   locale: LocaleSchema,
   targetsManual: z.boolean(),
   targets: ManualTargetsSchema.optional(),
+  /** Left out: the saved one stays. null: remove it. */
+  goalWeightKg: GoalWeightSchema.nullable().optional(),
 }).refine((p) => !p.targetsManual || p.targets !== undefined, {
   message: 'targets are required when targetsManual is true',
   path: ['targets'],
@@ -49,6 +54,7 @@ export const ProfileSchema = BodyParamsSchema.extend({
   locale: LocaleSchema,
   targetsManual: z.boolean(),
   targets: TargetsSchema,
+  goalWeightKg: GoalWeightSchema.optional(),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
