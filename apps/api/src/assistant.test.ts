@@ -152,7 +152,17 @@ describe('assistant', () => {
     const { messages } = model.seen[2] as ChatRequest;
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user']);
     expect(messages[1]?.content[0]).toMatchObject({ type: 'call', name: 'log_food' });
-    expect(messages.at(-1)?.content).toEqual([{ type: 'text', text: 'скільки лишилось?' }]);
+    expect(messages.at(-1)?.content).toEqual([{ type: 'text', text: 'скільки лишилось?\n\n(Reply in Ukrainian.)' }]);
+  });
+
+  it('names the language of the message, and keeps the note out of the saved chat', async () => {
+    const { model, ask, call } = setup();
+    model.script = [say('Творог, 200 г.')];
+    await ask('что мне съесть на ужин?');
+    expect(model.seen[0]?.messages.at(-1)?.content).toEqual([
+      { type: 'text', text: 'что мне съесть на ужин?\n\n(Reply in Russian.)' },
+    ]);
+    expect((await call('GET', '/assistant/messages')).body.messages[0].text).toBe('что мне съесть на ужин?');
   });
 
   it('still tells about saved food when the model fails afterwards', async () => {

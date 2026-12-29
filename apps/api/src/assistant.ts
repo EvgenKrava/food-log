@@ -80,7 +80,7 @@ const DONE: Record<Locale, string> = { uk: 'Готово, записано.', en
 // the real limits are checked by the same contracts the app's own screens go through.
 const FoodInput = z.object({
   food: z.string().optional().describe('Code of a known food (f1, f2, …) from the lists. Best choice when one fits.'),
-  name: z.string().optional().describe('Short food name in the person\'s language, when no code fits'),
+  name: z.string().optional().describe('What the person said they had, in their words and as a whole: "Кава з молоком", never just "Молоко". When no code fits'),
   grams: z.coerce.number().describe('Eaten weight in grams (ml for drinks)'),
   kcal: z.coerce.number().optional().describe('kcal per 100 g, as eaten. Required without a code'),
   protein: z.coerce.number().optional().describe('Protein, g per 100 g. Required without a code'),
@@ -253,6 +253,7 @@ Recording:
 - Prefer a known food code when it is the same food. Otherwise give the name and typical values per 100 g for the food as eaten: cooked rice is about 130 kcal, dry rice about 350.
 - Split what was eaten into separate foods when their weights are given or clear ("200 g fillet with vegetables" is one item if only the total is known).
 - When the weight is missing, assume a usual portion, record it and say which weight you assumed.
+- Name a food the way the person did. A drink or dish with something in it is one item under its full name, with values for the whole: "coffee with milk" is not "milk".
 - Use the meal the person names. Otherwise leave it out.
 - A plan, a wish or a question ("what if I eat…", "can I have…") is not eaten food: answer without recording.
 - After recording, say what was recorded and how much is left for the day.
@@ -448,7 +449,13 @@ export async function askAssistant(
   const callTool = toolbox(deps, req, codes);
   const messages = replay(history);
   if (messages.at(-1)?.role === 'user') messages.pop();
-  messages.push({ role: 'user', content: [{ type: 'text', text: req.text }] });
+  // The language is named next to the message itself: from the system prompt alone the model keeps to the
+  // language of the earlier chat.
+  const language = LANGUAGE[languageOf(req.text) ?? req.language];
+  messages.push({
+    role: 'user',
+    content: [{ type: 'text', text: `${req.text}\n\n(Reply in ${language}.)` }],
+  });
 
   const actions: AssistantAction[] = [];
   let text = '';
