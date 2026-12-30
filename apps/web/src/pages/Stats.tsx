@@ -11,10 +11,10 @@ import { WeightChart } from '../WeightChart';
 import { bmiOf } from '../body';
 import { ErrorNote, Skeleton, kcalText } from '../components';
 import { grams, kcal, localDate, shiftDate } from '../format';
-import { dayNumber, onTarget, streak, weightAt } from '../progress';
+import { dayNumber, onTarget, weightAt } from '../progress';
+import { DAYS_LOADED, statsQuery, useStreak } from '../streak';
 import { navigate } from '../router';
 
-const DAYS_LOADED = 31;
 const HEALTHY_BMI_FROM = 18.5;
 
 const dayMonth = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(intlTag(activeLocale()), { day: 'numeric', month: 'long' });
@@ -26,7 +26,7 @@ export function StatsPage() {
   const to = localDate();
   const loadedFrom = shiftDate(to, -(DAYS_LOADED - 1));
   const from = shiftDate(to, -(range - 1));
-  const stats = useQuery({ queryKey: ['stats', loadedFrom, to], queryFn: () => api.stats(loadedFrom, to) });
+  const stats = useQuery(statsQuery(to));
 
   const byDate = new Map(stats.data?.days.map((d) => [d.date, d.totals]) ?? []);
   const targets = stats.data?.targets;
@@ -36,7 +36,7 @@ export function StatsPage() {
   const month = (stats.data?.days ?? []).filter((d) => d.date > loadedFrom);
   const max = Math.max(target ?? 0, ...logged.map((d) => d.totals.kcal), 1);
   const avg = (k: 'kcal' | 'protein' | 'fat' | 'carbs') => (logged.length ? logged.reduce((s, d) => s + d.totals[k], 0) / logged.length : 0);
-  const row = streak(new Set(byDate.keys()), to, (d) => shiftDate(d, -1));
+  const row = useStreak();
 
   return (
     <>
@@ -45,7 +45,7 @@ export function StatsPage() {
         {!stats.data ? <Skeleton h={220} /> : (
           <>
             <div className="fl-tiles">
-              <Tile value={row >= DAYS_LOADED ? `${DAYS_LOADED}+` : String(row)} label={tr('Днів поспіль')} />
+              <Tile value={row ? String(row.days) : '…'} label={tr('Днів поспіль')} />
               {target ? <Tile value={String(month.filter((d) => onTarget(d.totals, target)).length)} label={tr('Днів у межах цілі')} sub={tr('за 30 днів')} /> : null}
               <Tile value={String(month.length)} label={tr('Днів із записами')} sub={tr('за 30 днів')} />
             </div>

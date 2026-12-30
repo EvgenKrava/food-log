@@ -12,6 +12,8 @@ import { RemindersOffer } from '../Reminders';
 import { MacroRings } from '../MacroRings';
 import { BurnedCard } from '../BurnedCard';
 import { MACROS } from '../macros';
+import { StreakFlame } from '../StreakFlame';
+import { refreshDay } from '../streak';
 
 export function TodayPage() {
   const { query } = useLocation();
@@ -80,6 +82,7 @@ function DayHero({ date, onDate, day }: { date: string; onDate: (d: string) => v
       <div className="ot-hero__bar">
         <h1 className="fl-hero-title">{dateTitle(date)}</h1>
         <div className="ot-hero__actions">
+          {date === localDate() && <StreakFlame />}
           <button className="ot-round" aria-label={tr('Попередній день')} onClick={() => onDate(shiftDate(date, -1))}><ChevronLeft className="ot-icon" /></button>
           <button className="ot-round" aria-label={tr('Наступний день')} onClick={() => onDate(shiftDate(date, 1))}><ChevronRight className="ot-icon" /></button>
         </div>
@@ -164,7 +167,7 @@ function EditEntrySheet({ entry, onClose }: { entry: DiaryEntry; onClose: () => 
   const g = Number(value.replace(',', '.'));
   const valid = Number.isFinite(g) && g > 0 && g <= 5000;
   const done = async () => {
-    await qc.invalidateQueries({ queryKey: ['day', entry.date] });
+    await refreshDay(qc, entry.date);
     onClose();
   };
   const save = useMutation({ mutationFn: () => api.updateEntry(entry.date, entry.id, { grams: g, meal }), onSuccess: done });

@@ -9,6 +9,7 @@ import { ErrorNote, Header, MacroLine, kcalText } from '../components';
 import { grams as gramsText, localDate, mealLabel } from '../format';
 import { navigate, useLocation } from '../router';
 import { photoToJpegBase64 } from '../photo';
+import { refreshDay } from '../streak';
 
 /** One editable food: every number stays text while the person types. */
 type Row = { key: number; name: string; grams: string; kcal: string; protein: string; fat: string; carbs: string; open: boolean };
@@ -75,7 +76,7 @@ export function PlatePage() {
   const save = useMutation({
     mutationFn: () => api.logPlate(date, { meal, items }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['day', date] });
+      await refreshDay(qc, date);
       void qc.invalidateQueries({ queryKey: ['search', ''] });
       void qc.invalidateQueries({ queryKey: ['my-items'] });
       navigate(date === localDate() ? '/' : `/?date=${date}`);
