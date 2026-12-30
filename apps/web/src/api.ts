@@ -118,7 +118,7 @@ export const api = {
     request<unknown>('POST', `/admin/${kind}/${id}/${action}`, reason === undefined ? undefined : { reason }),
   profile: () => request<ProfileResponse>('GET', '/profile'),
   putProfile: (body: PutProfileRequest) => request<unknown>('PUT', '/profile', body),
-  putWeight: (date: string, kg: number) => request<WeightEntry>('PUT', `/weight/${date}`, { kg }),
+  putWeight: (date: string, kg: number, bodyFatPct?: number | null) => request<WeightEntry>('PUT', `/weight/${date}`, { kg, bodyFatPct }),
   weights: (from: string, to: string) =>
     request<{ entries: WeightEntry[] }>('GET', `/weight?from=${from}&to=${to}`),
   stats: (from: string, to: string) => request<StatsResponse>('GET', `/stats?from=${from}&to=${to}`),

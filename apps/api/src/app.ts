@@ -64,6 +64,7 @@ import {
   type Profile,
   type ProfileResponse,
   type Targets,
+  type WeightEntry,
 } from '@foodlog/contracts';
 import {
   DomainError,
@@ -436,12 +437,18 @@ export function createApp(deps: Deps) {
     return c.json({ entries: await repo.listWeights(c.get('user').sub, q.from, q.to) });
   });
 
+  /** Without `bodyFatPct` the day keeps the body fat it has; null removes it. */
+  async function saveWeight(user: AuthUser, date: IsoDate, kg: number, bodyFatPct?: number | null): Promise<WeightEntry> {
+    const fat = bodyFatPct === undefined ? (await repo.listWeights(user.sub, date, date))[0]?.bodyFatPct : bodyFatPct;
+    const entry: WeightEntry = { date, kg, ...(fat === undefined || fat === null ? {} : { bodyFatPct: fat }) };
+    await repo.putWeight(user.sub, entry, await expiresFor(user, date));
+    return entry;
+  }
+
   app.put('/weight/:date', async (c) => {
     const date = parse(IsoDateSchema, c.req.param('date'));
-    const { kg } = parse(PutWeightRequestSchema, await c.req.json());
-    const entry = { date, kg };
-    await repo.putWeight(c.get('user').sub, entry, await expiresFor(c.get('user'), date));
-    return c.json(entry);
+    const { kg, bodyFatPct } = parse(PutWeightRequestSchema, await c.req.json());
+    return c.json(await saveWeight(c.get('user'), date, kg, bodyFatPct));
   });
 
   app.delete('/weight/:date', async (c) => {
@@ -1038,7 +1045,7 @@ export function createApp(deps: Deps) {
     logFoods: (date, req) => logFoods(user, date, req, 'mine'),
     changeEntry: (date, id, req) => changeEntry(user, date, id, req),
     deleteEntry: (date, id) => repo.deleteEntry(user.sub, date, id),
-    saveWeight: async (entry) => repo.putWeight(user.sub, entry, await expiresFor(user, entry.date)),
+    saveWeight: async (entry) => void (await saveWeight(user, entry.date, entry.kg)),
   });
 
   async function consumeChat(user: AuthUser): Promise<void> {

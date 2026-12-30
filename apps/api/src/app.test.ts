@@ -392,6 +392,18 @@ describe('profile and targets', () => {
     expect((await call('GET', '/diary/2026-11-18')).body.targets).toEqual(targets);
   });
 
+  it('keeps the body fat of a day until it is changed or removed', async () => {
+    const { call } = setup();
+    const url = '/weight/2026-11-18';
+    const saved = async () => (await call('GET', '/weight?from=2026-11-18&to=2026-11-18')).body.entries;
+    await call('PUT', url, { kg: 80, bodyFatPct: 24.5 });
+    await call('PUT', url, { kg: 79 });
+    expect(await saved()).toEqual([{ date: '2026-11-18', kg: 79, bodyFatPct: 24.5 }]);
+    await call('PUT', url, { kg: 79, bodyFatPct: null });
+    expect(await saved()).toEqual([{ date: '2026-11-18', kg: 79 }]);
+    expect((await call('PUT', url, { kg: 79, bodyFatPct: 90 })).status).toBe(400);
+  });
+
   it('keeps the goal weight until it is changed or removed', async () => {
     const { call } = setup();
     const goal = async () => (await call('GET', '/profile')).body.profile.goalWeightKg;

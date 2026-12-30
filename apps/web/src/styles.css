@@ -92,6 +92,17 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-body-share { margin: 14px 0 0; font-size: 15px; line-height: 20px; font-weight: 800; color: var(--ot-on-hero-2); }
 .fl-body-share b { display: block; font-size: 30px; line-height: 34px; font-weight: 900; letter-spacing: -0.02em; color: var(--ot-on-hero); font-variant-numeric: tabular-nums; }
 @container ot-shell (min-width: 640px) { .fl-body { margin-right: 10%; } .fl-body svg { height: 360px; } }
+.fl-fat__value { font-size: 24px; line-height: 28px; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.fl-fat__range { appearance: none; -webkit-appearance: none; width: 100%; height: 36px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+.fl-fat__range::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--ot-accent) var(--p), var(--ot-surface-2) var(--p)); }
+.fl-fat__range::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--ot-accent) var(--p), var(--ot-surface-2) var(--p)); }
+.fl-fat__range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -10px; border-radius: 50%; background: var(--ot-accent); border: 4px solid var(--ot-surface); box-shadow: 0 0 0 1px var(--ot-line), 0 2px 6px rgb(0 0 0 / 0.2); }
+.fl-fat__range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--ot-accent); border: 4px solid var(--ot-surface); box-shadow: 0 0 0 1px var(--ot-line), 0 2px 6px rgb(0 0 0 / 0.2); }
+.fl-fat__range:focus-visible { outline: 3px solid var(--ot-accent); outline-offset: 2px; border-radius: 12px; }
+.fl-fat__parts { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; margin: 0; }
+.fl-fat__parts dt { font-size: 13px; line-height: 16px; font-weight: 700; color: var(--ot-mut); }
+.fl-fat__parts dd { margin: 0; font-size: 18px; line-height: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.fl-fat__parts > div { display: flex; flex-direction: column; justify-content: space-between; }
 .fl-weight { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: var(--ot-r-sm); }
 .fl-weight:focus-visible { outline: 3px solid var(--ot-accent); outline-offset: 4px; }
 .fl-weight svg { display: block; width: 100%; height: auto; overflow: visible; }

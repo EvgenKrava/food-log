@@ -1,24 +1,28 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ruler } from 'lucide-react';
-import { WEIGHT_KG_MAX, WEIGHT_KG_MIN, type Profile } from '@foodlog/contracts';
+import { WEIGHT_KG_MAX, WEIGHT_KG_MIN, type Profile, type WeightEntry } from '@foodlog/contracts';
 import { tr, activeLocale, intlTag } from '../i18n';
 import { api } from '../api';
 import { BodyHero } from '../BodyHero';
 import { RingCalendar } from '../RingCalendar';
 import { TypingDots } from './Assistant';
 import { WeightChart } from '../WeightChart';
-import { bmiOf } from '../body';
+import { compositionAt, fatPctOf, leanAt, leanAtGoal, type Person } from '../composition';
 import { ErrorNote, Skeleton, kcalText } from '../components';
 import { grams, kcal, localDate, shiftDate } from '../format';
-import { dayNumber, onTarget, weightAt } from '../progress';
+import { dayNumber, onTarget } from '../progress';
 import { DAYS_LOADED, statsQuery, useStreak } from '../streak';
 import { navigate } from '../router';
 
 const HEALTHY_BMI_FROM = 18.5;
+/** Whose body is drawn until the profile is filled in. */
+const SOMEBODY: Person = { sex: 'male', heightCm: 172, age: 35 };
+const FAT_SLIDER = { min: 4, max: 60, step: 0.5 };
 
 const dayMonth = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(intlTag(activeLocale()), { day: 'numeric', month: 'long' });
 const toKg = (s: string) => Number(s.replace(',', '.'));
+const bmiOf = (kg: number, heightCm: number) => kg / (heightCm / 100) ** 2;
 const validKg = (n: number) => n >= WEIGHT_KG_MIN && n <= WEIGHT_KG_MAX;
 
 export function StatsPage() {
@@ -106,6 +110,8 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
   const profile = profileQuery.data?.profile;
   const [day, setDay] = useState<number | null>(null);
   const [kg, setKg] = useState('');
+  /** Body fat on the slider, not saved yet. */
+  const [fatDraft, setFatDraft] = useState<number | null>(null);
   const weightNote = useMutation({
     mutationFn: () => api.weightNote({ date: today, language: activeLocale() }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['chat'] }),
@@ -126,8 +132,18 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
   const first = entries[0];
   const last = entries.at(-1);
   const start = first?.kg ?? null;
-  const now = last?.kg ?? null;
-  const shown = day === null ? now : weightAt(entries, day);
+  const person: Person = profile
+    ? { sex: profile.sex, heightCm: profile.heightCm, age: Number(today.slice(0, 4)) - profile.birthYear }
+    : SOMEBODY;
+  // The slider moves the body before anything is saved, as if the latest weigh-in had this body fat.
+  const drawn = last && fatDraft !== null ? [...entries.slice(0, -1), { ...last, bodyFatPct: fatDraft }] : entries;
+  const at = (n: number) => compositionAt(drawn, n, person);
+  const now = last ? at(dayNumber(last.date)) : null;
+  const begin = first ? at(dayNumber(first.date)) : null;
+  const body = day === null ? now : at(day);
+  const shown = body?.kg ?? null;
+  const emptyKg = 22 * (person.heightCm / 100) ** 2;
+  const emptyLean = leanAt([], 0, emptyKg, person);
   const goal = profile?.goalWeightKg;
   const dateOf = (n: number) => dayMonth(first ? shiftDate(first.date, n - dayNumber(first.date)) : today);
 
@@ -141,12 +157,15 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
   return (
     <>
       <BodyHero
-        sex={profile?.sex}
-        heightCm={profile?.heightCm}
+        sex={person.sex}
+        heightCm={person.heightCm}
         kg={shown}
+        lean={body?.lean ?? emptyLean}
         start={start}
+        startLean={begin?.lean ?? emptyLean}
         goal={goal}
-        scrubbing={day !== null}
+        goalLean={goal === undefined ? emptyLean : leanAtGoal(now?.kg ?? emptyKg, now?.lean ?? emptyLean, goal)}
+        scrubbing={day !== null || fatDraft !== null}
         label={day === null ? tr('Вага зараз') : dateOf(day)}
         note={note}
       />
@@ -154,6 +173,9 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
         <ErrorNote error={weights.error ?? profileQuery.error} />
         <div className="ot-cols">
           <div className="ot-col">
+            {last && now && (
+              <BodyFat last={last} now={now} measured={entries.some((e) => e.bodyFatPct !== undefined)} draft={fatDraft} onDraft={setFatDraft} />
+            )}
             <section className="ot-card">
               <h2 className="ot-h3">{tr('Вага')}</h2>
               {entries.length > 1 && (
@@ -176,7 +198,7 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
                 </div>
               ))}
               {profile && <GoalWeight key={goal} profile={profile} />}
-              <p className="ot-hint">{goal === undefined ? tr('Силует приблизний, за зростом і вагою.') : tr('Пунктир: ваша ціль. Силует приблизний, за зростом і вагою.')}</p>
+              <p className="ot-hint">{goal === undefined ? tr('Силует приблизний: за зростом, вагою і відсотком жиру.') : tr('Пунктир: ваша ціль. Силует приблизний: за зростом, вагою і відсотком жиру.')}</p>
             </section>
             {profileQuery.data && !profile && (
               <a className="ot-row" href="/profile" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
@@ -189,6 +211,67 @@ function WeightProgress({ today, children }: { today: string; children: React.Re
         </div>
       </div>
     </>
+  );
+}
+
+type BodyFatProps = {
+  last: WeightEntry;
+  now: { kg: number; lean: number };
+  measured: boolean;
+  draft: number | null;
+  onDraft: (pct: number | null) => void;
+};
+
+/** Body fat on a slider that reshapes the silhouette at once; it is saved with the latest weigh-in. */
+function BodyFat({ last, now, measured, draft, onDraft }: BodyFatProps) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (pct: number | null) => api.putWeight(last.date, last.kg, pct),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['weights'] });
+      onDraft(null);
+    },
+  });
+  const pct = fatPctOf(now.kg, now.lean);
+  const label = `${grams(pct)}%`;
+  return (
+    <section className="ot-card">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="ot-h3">{tr('Відсоток жиру')}</h2>
+        <span className="fl-fat__value">{measured || draft !== null ? label : `≈ ${label}`}</span>
+      </div>
+      <input
+        className="fl-fat__range"
+        type="range"
+        {...FAT_SLIDER}
+        value={Math.round(pct * 2) / 2}
+        disabled={save.isPending}
+        aria-label={tr('Відсоток жиру')}
+        aria-valuetext={label}
+        style={{ ['--p' as string]: `${((pct - FAT_SLIDER.min) / (FAT_SLIDER.max - FAT_SLIDER.min)) * 100}%` }}
+        onChange={(e) => onDraft(Number(e.target.value))}
+      />
+      <dl className="fl-fat__parts">
+        <div><dt>{tr('Жир')}</dt><dd>{grams(now.kg - now.lean)} {tr('кг')}</dd></div>
+        <div><dt>{tr('Без жиру: м’язи, кістки, вода')}</dt><dd>{grams(now.lean)} {tr('кг')}</dd></div>
+      </dl>
+      {draft !== null ? (
+        <div className="flex gap-2">
+          <button className="ot-btn ot-btn--ghost flex-1" disabled={save.isPending} onClick={() => onDraft(null)}>{tr('Скасувати')}</button>
+          <button className="ot-btn flex-1" disabled={save.isPending} onClick={() => save.mutate(draft)}>{tr('Зберегти')}</button>
+        </div>
+      ) : (
+        <p className="ot-hint">
+          {!measured ? tr('Поки це оцінка за зростом, вагою та віком. Поставте своє число, і силует покаже, скільки у вас м’язів.')
+            : last.bodyFatPct === undefined ? tr('Пораховано від останнього заміру. Поставте нове число, коли знову виміряєте.')
+            : tr('Записано разом із вагою за {date}.', { date: dayMonth(last.date) })}
+        </p>
+      )}
+      {draft === null && last.bodyFatPct !== undefined && (
+        <button className="ot-btn ot-btn--ghost self-start" disabled={save.isPending} onClick={() => save.mutate(null)}>{tr('Прибрати цей замір')}</button>
+      )}
+      <ErrorNote error={save.error} />
+    </section>
   );
 }
 
