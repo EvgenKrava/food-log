@@ -7,6 +7,7 @@ import { api, setTokenSource } from './api';
 import { config } from './config';
 import { refreshPush } from './push';
 import { navigate, useLocation } from './router';
+import { Splash } from './Splash';
 import { TodayPage } from './pages/Today';
 import { AddPage } from './pages/Add';
 import { AssistantPage } from './pages/Assistant';
@@ -77,7 +78,7 @@ export function App() {
     );
   }
   if (!authed || !me.data) {
-    return <Centered><p className="ot-muted">{tr('Завантаження…')}</p></Centered>;
+    return <Splash label={tr('Завантаження…')} />;
   }
   if (!me.data.hasAccess) {
     return (

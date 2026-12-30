@@ -18,9 +18,53 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" />
     <link rel="stylesheet" href="/only-tools.css" />
     <link rel="stylesheet" href="/only-tools-warm.css" />
+    <style>
+      /* The loading screen. It is in the page itself so that it shows before any script arrives;
+         src/Splash.tsx decides when it goes. Without motion the drawing just stands still. */
+      #splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; overflow: hidden; background: #2bbd84; transition: opacity 0.25s ease-out, visibility 0s 0.25s; }
+      @media (prefers-color-scheme: dark) { #splash { background: #1b3b31; } }
+      #splash.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
+      #splash:not(.is-done) { transition: none; }
+      #splash svg { width: min(64vw, 300px); height: auto; overflow: visible; }
+      .sp-item { transform-box: fill-box; transform-origin: 50% 100%; animation: sp-drop 3.6s calc(var(--i) * 0.28s) infinite backwards; }
+      .sp-bowl { transform-box: fill-box; transform-origin: 50% 100%; animation: sp-catch 3.6s infinite; }
+      @keyframes sp-drop {
+        0% { transform: translateY(-190px) rotate(-14deg); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+        3% { opacity: 1; }
+        11% { transform: translateY(10px); animation-timing-function: ease-out; }
+        15% { transform: translateY(-9px) rotate(4deg); animation-timing-function: ease-in; }
+        19%, 66% { transform: none; opacity: 1; animation-timing-function: ease-in; }
+        74%, 100% { transform: translateY(30px) scale(0.35); opacity: 1; }
+      }
+      @keyframes sp-catch {
+        0%, 9%, 38%, 68%, 100% { transform: none; }
+        12%, 20%, 28%, 35% { transform: scale(1.025, 0.95); }
+        16%, 24%, 32% { transform: none; }
+        84% { transform: rotate(-3deg); }
+        90% { transform: rotate(3deg); }
+        96% { transform: rotate(-1deg); }
+      }
+      #splash.is-done * { animation-play-state: paused; }
+      @media (prefers-reduced-motion: reduce) { #splash * { animation: none; } }
+    </style>
   </head>
   <body class="ot-root">
     <div id="root"></div>
+    <div id="splash" aria-hidden="true">
+      <svg viewBox="0 0 300 128" focusable="false">
+        <ellipse cx="150" cy="129" rx="104" ry="7" fill="#0a2a1e" opacity="0.16" />
+        <g class="sp-bowl">
+          <g class="sp-item" style="--i: 0"><path d="M66 62C52 38 60 14 84 8c14 16 16 38 4 58z" fill="#0f7a50" /><path d="M80 60c0-18 1-32 4-46" stroke="#8edb9d" stroke-width="3" stroke-linecap="round" fill="none" /><path d="M100 64c-6-26 6-46 30-50 8 22 2 42-14 54z" fill="#a5dd63" /><path d="M110 62c2-16 8-28 16-40" stroke="#5fa32e" stroke-width="3" stroke-linecap="round" fill="none" /></g>
+          <g class="sp-item" style="--i: 1"><circle cx="222" cy="44" r="27" fill="#e5484d" /><path d="M222 19c-4 6-10 7-16 5 4 6 10 8 16 5 6 3 12 1 16-5-6 2-12 1-16-5z" fill="#0f7a50" /><path d="M206 40c2-6 6-10 11-11" stroke="#ff9a9d" stroke-width="4" stroke-linecap="round" fill="none" /></g>
+          <g class="sp-item" style="--i: 2"><path d="M136 60c-4-26 8-46 25-46s31 18 29 46z" fill="#fffdf8" /><circle cx="164" cy="44" r="13" fill="#ffc22e" /></g>
+          <g class="sp-item" style="--i: 3"><path d="M180 66l26-52c6-6 16-2 16 7l-8 47z" fill="#ff8a3d" /><path d="M202 36l8 4M196 48l8 4" stroke="#d9641a" stroke-width="3" stroke-linecap="round" /><path d="M212 14c0-7 4-11 9-13 1 5 0 10-3 14 5-3 10-3 14 0-4 5-11 7-17 5z" fill="#0f7a50" /></g>
+          <path d="M42 56h216c0 38-24 62-62 66h-92c-38-4-62-28-62-66z" fill="#fff8f1" />
+          <path d="M53 86h194c-10 21-28 34-51 36h-92c-23-2-41-15-51-36z" fill="#f3d9c6" />
+          <rect x="34" y="51" width="232" height="11" rx="5.5" fill="#ffffff" />
+          <path d="M112 120h76v8h-76z" fill="#dcbfa9" />
+        </g>
+      </svg>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
