@@ -194,6 +194,8 @@ export type ChatRequest = {
   tools: readonly ChatTool[];
   maxTokens: number;
   signal: AbortSignal;
+  /** Receives the whole text so far while it is being written. */
+  onText?: (text: string) => void;
 };
 
 /** A language model that can call tools; returns its text and calls for one turn. */

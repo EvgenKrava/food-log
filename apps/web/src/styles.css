@@ -129,6 +129,8 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-ask { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 18px; border-radius: 999px; background: var(--ot-surface); color: var(--ot-mut); font-size: 16px; line-height: 20px; font-weight: 700; text-decoration: none; }
 .fl-ask .ot-icon { flex: none; color: var(--ot-accent-ink); }
 .fl-chat { flex: 1; }
+/* Colours of the shared AI answer (@onlytools/ai-chat). */
+.fl-chat, .fl-composer { --ai-bubble-bg: var(--ot-surface); --ai-muted: var(--ot-mut); --ai-accent: var(--ot-accent); --ai-on-accent: var(--ot-on-accent); }
 .fl-chat__hello, .fl-chat__log, .fl-turn { display: flex; flex-direction: column; align-items: flex-start; }
 .fl-chat__hello { gap: 10px; }
 .fl-chat__log { gap: 14px; }

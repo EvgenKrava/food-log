@@ -1,7 +1,9 @@
+import '@onlytools/ai-chat/ai-chat.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AiAnswer, AiStopButton, useAiRun, useStickToBottom } from '@onlytools/ai-chat/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowUp, Pencil, Scale, Trash2, Utensils } from 'lucide-react';
-import { ASSISTANT_TEXT_MAX, type AssistantAction, type AssistantMessagesResponse } from '@foodlog/contracts';
+import { ASSISTANT_TEXT_MAX, type AssistantAction, type AssistantMessagesResponse, type AssistantRun } from '@foodlog/contracts';
 import { activeLocale, tr } from '../i18n';
 import { ApiError, api } from '../api';
 import { ErrorNote, Header, Skeleton, kcalText } from '../components';
@@ -18,6 +20,7 @@ function clockTime(d = new Date()): string {
 function chatError(e: unknown): unknown {
   if (!(e instanceof ApiError)) return e;
   if (e.code === 'QUOTA_EXCEEDED') return new Error(tr('На сьогодні ліміт повідомлень вичерпано.'));
+  if (e.code === 'CONFLICT') return new Error(tr('Зачекайте, я ще відповідаю на попереднє повідомлення.'));
   if (e.status >= 500) return new Error(tr('Помічник зараз не відповідає. Спробуйте ще раз.'));
   return e;
 }
@@ -28,6 +31,13 @@ export function TypingDots() {
   );
 }
 
+/** Whatever the assistant may have written: the diary, weight and everything counted from them. */
+const TOUCHED = ['day', 'stats', 'streak', 'weights', 'profile', 'search'];
+
+async function loadRun(): Promise<AssistantRun | null> {
+  return (await api.assistantRun()).run;
+}
+
 export function AssistantPage() {
   const qc = useQueryClient();
   const chat = useQuery({ queryKey: CHAT, queryFn: api.chat });
@@ -35,19 +45,42 @@ export function AssistantPage() {
   const end = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
+  const refreshDiary = () => {
+    for (const key of TOUCHED) void qc.invalidateQueries({ queryKey: [key] });
+  };
+  const ai = useAiRun<AssistantAction>({
+    channel: 'chat',
+    load: loadRun,
+    stop: api.stopAssistant,
+    retry: async () => (await api.retryAssistant()).run as AssistantRun,
+    onFinished: () => {
+      refreshDiary();
+      return qc.refetchQueries({ queryKey: CHAT });
+    },
+  });
+  const done = ai.run?.items.length ?? 0;
+  useEffect(() => {
+    if (done > 0) for (const key of TOUCHED) void qc.invalidateQueries({ queryKey: [key] });
+  }, [done, qc]);
+
+  // The same question sent again after a lost connection keeps its id, so it is asked once.
+  const unsent = useRef<{ text: string; requestId: string } | null>(null);
   const send = useMutation({
-    mutationFn: (message: string) =>
-      api.askAssistant({ text: message, date: localDate(), time: clockTime(), language: activeLocale() }),
-    onSuccess: (res) => {
+    mutationFn: (message: string) => {
+      if (unsent.current?.text !== message) unsent.current = { text: message, requestId: crypto.randomUUID() };
+      const { requestId } = unsent.current;
+      return api.askAssistant({ text: message, date: localDate(), time: clockTime(), language: activeLocale(), requestId });
+    },
+    onSuccess: async (res) => {
+      unsent.current = null;
+      // An older request still on its way must not bring back the chat without this question.
+      await qc.cancelQueries({ queryKey: CHAT });
       qc.setQueryData<AssistantMessagesResponse>(CHAT, (old) => ({ messages: [...(old?.messages ?? []), ...res.messages] }));
+      ai.track(res.run);
     },
     onError: (_e, message) => {
       setText((now) => now || message);
-      // The answer may have been lost on the way back after the food was saved.
       void qc.invalidateQueries({ queryKey: CHAT });
-    },
-    onSettled: () => {
-      for (const key of ['day', 'stats', 'streak', 'weights', 'profile', 'search']) void qc.invalidateQueries({ queryKey: [key] });
     },
   });
   const clear = useMutation({
@@ -55,18 +88,19 @@ export function AssistantPage() {
     onSuccess: () => qc.setQueryData<AssistantMessagesResponse>(CHAT, { messages: [] }),
   });
 
+  const busy = send.isPending || ai.busy;
+  const toBottom = useStickToBottom(end, chat.data?.messages.length, send.isPending, ai.text, ai.run);
+
   const submit = (message: string) => {
     const ready = message.trim();
-    if (!ready || send.isPending) return;
+    if (!ready || busy) return;
     setText('');
+    toBottom();
     send.mutate(ready);
   };
 
   const messages = chat.data?.messages ?? [];
   const count = messages.length;
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [count, send.isPending]);
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
@@ -89,7 +123,7 @@ export function AssistantPage() {
           <button
             className="ot-btn ot-btn--ghost ot-btn--icon"
             aria-label={tr('Очистити чат')}
-            disabled={clear.isPending || send.isPending}
+            disabled={clear.isPending || busy}
             onClick={() => window.confirm(tr('Очистити чат? Записи в щоденнику залишаться.')) && clear.mutate()}
           >
             <Trash2 className="ot-icon" />
@@ -99,7 +133,7 @@ export function AssistantPage() {
       <div className="ot-content ot-content--narrow fl-chat">
         {chat.isLoading && <Skeleton h={80} />}
         <ErrorNote error={chat.error ?? clear.error} />
-        {chat.data && count === 0 && !send.isPending && (
+        {chat.data && count === 0 && !busy && (
           <div className="fl-chat__hello">
             <p className="fl-msg">{tr('Напишіть, що з’їли, і я запишу. Або спитайте поради.')}</p>
             {examples.map((e) => (
@@ -112,9 +146,7 @@ export function AssistantPage() {
           {messages.map((m) => (
             <div key={m.id} className={m.role === 'user' ? 'fl-turn fl-turn--me' : 'fl-turn'}>
               <p className={m.role === 'user' ? 'fl-msg fl-msg--me' : 'fl-msg'}>{m.text}</p>
-              {m.actions.length > 0 && (
-                <div className="ot-list fl-done">{m.actions.map((a, i) => <ActionRow key={i} action={a} />)}</div>
-              )}
+              {m.actions.length > 0 && <Actions items={m.actions} />}
             </div>
           ))}
           {send.isPending && (
@@ -122,6 +154,21 @@ export function AssistantPage() {
               <div className="fl-turn fl-turn--me"><p className="fl-msg fl-msg--me">{send.variables}</p></div>
               <TypingDots />
             </>
+          )}
+          {!send.isPending && (
+            <AiAnswer
+              state={ai}
+              locale={activeLocale()}
+              steps={{
+                log_food: tr('Записую в щоденник…'),
+                search_food: tr('Шукаю продукт…'),
+                read_diary: tr('Дивлюся ваші записи…'),
+                change_entry: tr('Виправляю запис…'),
+                remove_entry: tr('Видаляю запис…'),
+                save_weight: tr('Записую вагу…'),
+              }}
+              renderItems={(items) => <Actions items={items} />}
+            />
           )}
         </div>
         <ErrorNote error={send.error && chatError(send.error)} />
@@ -143,11 +190,17 @@ export function AssistantPage() {
             submit(text);
           }}
         />
-        <button className="fl-send" aria-label={tr('Надіслати')} disabled={!text.trim() || send.isPending}><ArrowUp className="ot-icon" /></button>
+        {ai.busy
+          ? <AiStopButton onStop={ai.stop} locale={activeLocale()} />
+          : <button className="fl-send" aria-label={tr('Надіслати')} disabled={!text.trim() || busy}><ArrowUp className="ot-icon" /></button>}
       </form>
     </>
   );
 }
+
+const Actions = ({ items }: { items: AssistantAction[] }) => (
+  <div className="ot-list fl-done">{items.map((a, i) => <ActionRow key={i} action={a} />)}</div>
+);
 
 /** One change the assistant made; tapping it opens that day (or the weight chart) to check or fix it. */
 function ActionRow({ action: a }: { action: AssistantAction }) {

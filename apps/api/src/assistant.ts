@@ -33,6 +33,7 @@ import {
   weightNews,
   type WeightNews,
 } from '@foodlog/domain';
+import type { AiContext } from '@onlytools/ai-chat/server';
 import type { ChatBlock, ChatMessage, ChatModel, ChatTool } from './ports.ts';
 import { weightNote } from './weight-note.ts';
 
@@ -56,8 +57,7 @@ export type AssistantDeps = {
 type Request = z.output<typeof AssistantRequestSchema>;
 
 const ROUNDS_MAX = 5;
-/** API Gateway hangs up at 30 s and the Lambda at 28; what was saved by then still has to be told. */
-const ANSWER_MS = 23_000;
+/** The weight note is answered within the request, and API Gateway hangs up at 30 s. */
 const ADVICE_MS = 10_000;
 const WEIGHT_DAYS = 365;
 const HISTORY_DAYS_MAX = 31;
@@ -474,22 +474,24 @@ export function wrongLanguage(reply: string, wanted: Locale): boolean {
   return count(/[а-яіїєґ]/gi) > count(/[a-z]/gi);
 }
 
+const plain = (text: string) => text.replaceAll('**', '').trim();
 const textOf = (blocks: readonly ChatBlock[]) =>
-  blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').replaceAll('**', '').trim();
+  plain(blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n'));
 
 const REMINDERS_MAX = 2;
 const REMINDER =
   '(Automatic check: you called no tool, so NOTHING is recorded or changed. If I asked for that or told you what I ate or weigh, call the tool now. Otherwise answer again without saying that anything was recorded.)';
 
 /** The text itself when translating fails: an answer in the wrong language beats none. */
-async function translate(model: ChatModel, text: string, locale: Locale, signal: AbortSignal): Promise<string> {
+async function translate(model: ChatModel, text: string, locale: Locale, live: LiveAnswer): Promise<string> {
   try {
     const blocks = await model.reply({
       system: `Translate the message into ${LANGUAGE[locale]}, food names included. Keep every number and the tone. Return only the translation.`,
       messages: [{ role: 'user', content: [{ type: 'text', text }] }],
       tools: [],
       maxTokens: 1500,
-      signal,
+      signal: live.signal,
+      onText: (part) => live.show(plain(part)),
     });
     return textOf(blocks) || text;
   } catch (err) {
@@ -498,13 +500,20 @@ async function translate(model: ChatModel, text: string, locale: Locale, signal:
   }
 }
 
-/** Answers one message, recording what it asks to record. Reports every change that was really made. */
+/** Where the answer shows up while it is being made. */
+export type LiveAnswer = Pick<AiContext<unknown>, 'signal' | 'show' | 'step' | 'record' | 'stopped'>;
+
+/**
+ * Answers one message, recording what it asks to record. Reports every change that was really made.
+ * Text that the checks below may still turn down ("Recorded!" with nothing recorded) is not shown live.
+ */
 export async function askAssistant(
   deps: AssistantDeps,
   req: Request,
   history: readonly AssistantMessage[],
+  live: LiveAnswer,
 ): Promise<Pick<AssistantMessage, 'text' | 'actions'>> {
-  const signal = AbortSignal.timeout(ANSWER_MS);
+  const { signal } = live;
   const codes = new Codes();
   const system = systemPrompt(req, await describePerson(deps, req.date, codes));
   const callTool = toolbox(deps, req, codes);
@@ -520,10 +529,16 @@ export async function askAssistant(
 
   const actions: AssistantAction[] = [];
   let text = '';
+  let shown = '';
   let reminders = 0;
+  const onText = (part: string) => {
+    const doubtful = (actions.length === 0 && claimsChange(part, req.text)) || wrongLanguage(part, locale);
+    shown = doubtful ? '' : plain(part);
+    live.show(shown);
+  };
   try {
     for (let round = 0; round < ROUNDS_MAX; round++) {
-      const blocks = await deps.model.reply({ system, messages, tools: TOOLS, maxTokens: 1500, signal });
+      const blocks = await deps.model.reply({ system, messages, tools: TOOLS, maxTokens: 1500, signal, onText });
       text = textOf(blocks);
       const calls = blocks.filter((b) => b.type === 'call');
       if (calls.length === 0) {
@@ -541,15 +556,23 @@ export async function askAssistant(
       const results: ChatBlock[] = [];
       // One after another: two foods of the same name must not create the product twice.
       for (const call of calls) {
+        signal.throwIfAborted();
+        live.step(call.name);
         const outcome = await callTool(call.name, call.input);
         actions.push(...(outcome.actions ?? []));
+        await live.record(...(outcome.actions ?? []));
         results.push({ type: 'result', id: call.id, text: outcome.text, isError: outcome.isError });
       }
+      live.step(null);
       messages.push({ role: 'user', content: results });
       text = '';
     }
-    if (wrongLanguage(text, locale)) text = await translate(deps.model, text, locale, signal);
+    if (wrongLanguage(text, locale)) text = await translate(deps.model, text, locale, live);
   } catch (err) {
+    if (live.stopped()) {
+      if (!shown && actions.length === 0) throw err;
+      return { text: shown || DONE[locale], actions };
+    }
     console.error('assistant failed', err);
     // Food already recorded must not look lost: the person would send it again and get it twice.
     if (actions.length === 0) throw new DomainError('UPSTREAM_UNAVAILABLE', 'assistant unavailable');
