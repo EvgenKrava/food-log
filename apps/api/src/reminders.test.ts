@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PushMessage } from '@foodlog/contracts';
+import type { Meal, PushMessage } from '@foodlog/contracts';
 import { createApp } from './app.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import { parseVapidKeys } from './push-sender.ts';
@@ -45,6 +45,22 @@ describe('runReminders', () => {
       { title: 'Уже поели?', body: 'Не забудьте записать обед.', url: '/add?meal=lunch' },
       { title: 'Уже поели?', body: 'Не забудьте записать ужин.', url: '/add?meal=dinner' },
     ]);
+  });
+
+  it('stays quiet about a meal that is already logged today, and only about that one', async () => {
+    const { repo, sender, run } = await setup(device());
+    const per100g = { kcal: 100, protein: 1, fat: 1, carbs: 1 };
+    const log = (id: string, date: string, meal: Meal) =>
+      repo.putEntry(
+        'alice',
+        { id, date, meal, item: { type: 'product', id }, name: 'Борщ', per100g, grams: 100, nutrients: per100g, createdAt: `${date}T08:00:00.000Z` },
+        undefined,
+      );
+    await log('1', '2026-12-29', 'lunch');
+    await log('2', '2026-12-28', 'dinner'); // yesterday’s dinner does not count
+    await log('3', '2026-12-29', 'snack');
+    for (const hour of [7, 12, 17]) await run(new Date(Date.UTC(2026, 11, 29, hour)));
+    expect(sender.sent.map((s) => s.message.url)).toEqual(['/add?meal=breakfast', '/add?meal=dinner']);
   });
 
   it('adds a weight reminder in the morning after three days without an entry, then after a week', async () => {

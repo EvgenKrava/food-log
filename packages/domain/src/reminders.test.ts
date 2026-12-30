@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reminderMeal, weightReminder } from './reminders.ts';
+import { localToday, reminderMeal, weightReminder } from './reminders.ts';
 
 describe('reminderMeal', () => {
   it.each([
@@ -39,5 +39,13 @@ describe('weightReminder', () => {
     expect(weightReminder(new Date('2026-12-29T12:00:00Z'), 'Europe/Kyiv', '2026-12-26')).toBeNull();
     // 9:00 on the 30th in Auckland is still the 29th in UTC.
     expect(weightReminder(new Date('2026-12-29T20:00:00Z'), 'Pacific/Auckland', '2026-12-27')).toBe('days');
+  });
+});
+
+describe('localToday', () => {
+  it('is the date on the person’s own calendar', () => {
+    const now = new Date('2026-12-29T23:30:00Z');
+    expect(localToday(now, 'Europe/Kyiv')).toBe('2026-12-30');
+    expect(localToday(now, 'America/New_York')).toBe('2026-12-29');
   });
 });

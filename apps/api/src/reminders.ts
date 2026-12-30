@@ -1,5 +1,5 @@
 import type { Meal, PushMessage } from '@foodlog/contracts';
-import { isWeightHour, reminderMeal, weightReminder, type WeightReminder } from '@foodlog/domain';
+import { isWeightHour, localToday, reminderMeal, weightReminder, type WeightReminder } from '@foodlog/domain';
 import type { PushSender, Repository, StoredPushDevice } from './ports.ts';
 
 type ReminderMeal = Exclude<Meal, 'snack'>;
@@ -55,7 +55,7 @@ export function weightMessage(kind: WeightReminder, locale: StoredPushDevice['lo
 }
 
 export type ReminderDeps = {
-  repo: Pick<Repository, 'listPushDevices' | 'deletePushDevice' | 'latestWeight'>;
+  repo: Pick<Repository, 'listPushDevices' | 'deletePushDevice' | 'latestWeight' | 'listEntries'>;
   sender: PushSender;
   now: Date;
 };
@@ -77,10 +77,18 @@ export async function runReminders({ repo, sender, now }: ReminderDeps) {
     counts[result] += 1;
     return result;
   };
+  /** The meal of this hour, unless something is already logged for it today. */
+  const mealDue = async (d: StoredPushDevice): Promise<ReminderMeal | null> => {
+    const meal = reminderMeal(now, d.timeZone);
+    if (!meal || meal === 'snack') return null;
+    const today = localToday(now, d.timeZone);
+    const entries = await repo.listEntries(d.uid, today, today);
+    return entries.some((e) => e.meal === meal) ? null : meal;
+  };
   const remind = async (d: StoredPushDevice) => {
     try {
-      const meal = reminderMeal(now, d.timeZone);
-      if (meal && meal !== 'snack' && (await push(d, reminderMessage(meal, d.locale))) === 'gone') return;
+      const meal = await mealDue(d);
+      if (meal && (await push(d, reminderMessage(meal, d.locale))) === 'gone') return;
       if (!isWeightHour(now, d.timeZone)) return;
       const weight = weightReminder(now, d.timeZone, (await repo.latestWeight(d.uid))?.date ?? null);
       if (weight) await push(d, weightMessage(weight, d.locale));
