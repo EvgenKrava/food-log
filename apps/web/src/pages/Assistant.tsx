@@ -47,7 +47,7 @@ export function AssistantPage() {
       void qc.invalidateQueries({ queryKey: CHAT });
     },
     onSettled: () => {
-      for (const key of ['day', 'stats', 'weights', 'profile', 'search']) void qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ['day', 'stats', 'streak', 'weights', 'profile', 'search']) void qc.invalidateQueries({ queryKey: [key] });
     },
   });
   const clear = useMutation({

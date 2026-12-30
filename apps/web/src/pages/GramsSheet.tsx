@@ -7,6 +7,7 @@ import { api } from '../api';
 import { ErrorNote, MacroLine, Sheet, kcalText } from '../components';
 import { mealLabel } from '../format';
 import { ItemPhoto } from '../ItemPhoto';
+import { refreshDay } from '../streak';
 
 export type Pickable = { type?: 'product' | 'dish'; id: string; name: string; brand?: string; per100g: Nutrients; servingSizeG?: number; photoUrl?: string };
 
@@ -31,7 +32,7 @@ export function GramsSheet({
   const add = useMutation({
     mutationFn: () => api.addEntry(date, { meal, item: item.type === 'dish' ? { type: 'dish', id: item.id } : { type: 'product', id: item.id }, grams: g }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['day', date] });
+      await refreshDay(qc, date);
       void qc.invalidateQueries({ queryKey: ['search', ''] });
       onAdded();
     },

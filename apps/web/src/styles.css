@@ -144,3 +144,23 @@ button.ot-row { border: 0; font: inherit; cursor: pointer; }
 .fl-weight-note p { margin: 0; font-size: 16px; line-height: 22px; font-weight: 700; white-space: pre-wrap; }
 @container ot-shell (min-width: 640px) { .fl-composer { padding-left: 28px; padding-right: 28px; } }
 @media (prefers-reduced-motion: reduce) { .fl-typing i { animation: none; } }
+
+/* Days in a row */
+.fl-flame { display: block; flex: none; width: 24px; height: 28px; }
+.fl-flame__out { fill: color-mix(in srgb, currentColor 38%, transparent); }
+.fl-flame__in { fill: color-mix(in srgb, currentColor 22%, transparent); }
+.fl-flame.is-lit .fl-flame__out { fill: #ff5a1f; }
+.fl-flame.is-lit .fl-flame__in { fill: #ffd23f; }
+.fl-streak { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; background: var(--ot-hero-glass); color: var(--ot-on-hero); font: inherit; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; cursor: pointer; }
+.fl-streak:focus-visible { outline: 3px solid var(--ot-on-hero); outline-offset: 2px; }
+.fl-streak.is-new .fl-flame { transform-origin: 50% 100%; animation: fl-flame-pop .9s ease-out; }
+@keyframes fl-flame-pop { 0% { transform: scale(.4); } 35% { transform: scale(1.5) rotate(-8deg); } 60% { transform: scale(.92) rotate(5deg); } 80% { transform: scale(1.1) rotate(-2deg); } }
+.fl-streak-big { display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--ot-ink); }
+.fl-streak-big .fl-flame { width: 96px; height: 112px; }
+.fl-streak-big .is-lit { transform-origin: 50% 100%; animation: fl-flicker 1.6s ease-in-out infinite; }
+@keyframes fl-flicker { 50% { transform: scale(1.04, .97) rotate(1.5deg); } }
+.fl-streak-big b { font-size: 56px; line-height: 64px; font-weight: 900; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.fl-streak-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.fl-streak-week span { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; border-radius: var(--ot-r-md); font-size: 12px; line-height: 14px; font-weight: 800; color: var(--ot-mut); }
+.fl-streak-week .is-today { color: var(--ot-ink); background: var(--ot-surface-2); }
+@media (prefers-reduced-motion: reduce) { .fl-streak.is-new .fl-flame, .fl-streak-big .is-lit { animation: none; } }
