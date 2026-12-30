@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 window.addEventListener('popstate', notify);
+export const onNavigate = (l: () => void): void => void listeners.add(l);
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (opts.replace) window.history.replaceState({}, '', to);

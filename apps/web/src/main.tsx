@@ -6,6 +6,7 @@ import { oidcConfig } from './auth';
 import { App } from './App';
 import { I18nProvider, useI18n } from './i18n';
 import { releaseSplash } from './Splash';
+import { keepFresh } from './update';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -17,6 +18,8 @@ function LocalizedApp() {
   useLayoutEffect(releaseSplash, []);
   return <App key={useI18n().locale} />;
 }
+
+keepFresh();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing');
