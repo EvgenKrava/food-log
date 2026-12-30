@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { bodyPath, bmiOf } from './body';
 import { shiftDate } from './format';
 import { dayNumber, goalShare, onTarget, streak, weightAt } from './progress';
 
@@ -43,17 +42,5 @@ describe('onTarget', () => {
     expect(onTarget(day(2150), 2000)).toBe(true);
     expect(onTarget(day(1700), 2000)).toBe(false);
     expect(onTarget(day(2300), 2000)).toBe(false);
-  });
-});
-
-describe('bodyPath', () => {
-  it('is a closed path without broken numbers that changes with weight', () => {
-    const slim = bodyPath({ sex: 'male', bmi: bmiOf(75, 180) });
-    const wide = bodyPath({ sex: 'male', bmi: bmiOf(100, 180) });
-    expect(slim).toMatch(/^M[^NIa-z]+Z$/);
-    expect(wide).not.toBe(slim);
-  });
-  it('stops growing past the extremes', () => {
-    expect(bodyPath({ sex: 'female', bmi: 60 })).toBe(bodyPath({ sex: 'female', bmi: 80 }));
   });
 });

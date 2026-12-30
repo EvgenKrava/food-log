@@ -2,31 +2,38 @@ import { useEffect, useId, useMemo } from 'react';
 import type { Sex } from '@foodlog/contracts';
 import { tr } from './i18n';
 import { grams } from './format';
-import { BODY_HEIGHT, BODY_WIDTH, bmiOf, bodyPath } from './body';
+import { BODY_HEIGHT, BODY_WIDTH, bodyPath, muscleLines, type BodyShape } from './body';
 import { goalShare } from './progress';
 import { useTween } from './useTween';
 
-/** Shown until height and sex are known. */
-const DEFAULT_HEIGHT = 172;
-
 type Props = {
-  sex: Sex | undefined;
-  heightCm: number | undefined;
+  sex: Sex;
+  heightCm: number;
   /** The weight to show: the latest one, or the one under the finger on the chart. */
   kg: number | null;
+  /** What of the weight is not fat, kg. */
+  lean: number;
   start: number | null;
+  startLean: number;
   goal: number | undefined;
-  /** The finger is on the chart: follow it at once, without easing. */
+  goalLean: number;
+  /** The finger is on the chart or on the body fat slider: follow it at once, without easing. */
   scrubbing: boolean;
   label: string;
   note: string;
 };
 
-/** The green top of the progress screen: a body that changes with the weight and fills up on the way to the goal. */
-export function BodyHero({ sex = 'male', heightCm = DEFAULT_HEIGHT, kg, start, goal, scrubbing, label, note }: Props) {
+/** The green top of the progress screen: a body that changes with fat and muscle and fills up on the way to the goal. */
+export function BodyHero({ sex, heightCm, kg, lean, start, startLean, goal, goalLean, scrubbing, label, note }: Props) {
   const clip = useId();
-  const target = kg ?? 22 * (heightCm / 100) ** 2;
-  const { value, replay } = useTween(target, scrubbing ? 0 : 1100);
+  const m2 = (heightCm / 100) ** 2;
+  const ms = scrubbing ? 0 : 1100;
+  const { value, replay: replayKg } = useTween(kg ?? 22 * m2, ms);
+  const { value: leanNow, replay: replayLean } = useTween(lean, ms);
+  const replay = (fromKg: number) => {
+    replayKg(fromKg);
+    replayLean(startLean);
+  };
   const canReplay = start !== null && kg !== null && Math.abs(start - kg) >= 0.05;
 
   // Opening the screen plays the way from the first weight to the current one.
@@ -34,10 +41,13 @@ export function BodyHero({ sex = 'male', heightCm = DEFAULT_HEIGHT, kg, start, g
     if (canReplay && !scrubbing) replay(start);
   }, [start === null]);
 
-  const path = useMemo(() => bodyPath({ sex, bmi: bmiOf(value, heightCm) }), [sex, value, heightCm]);
+  const { path, muscles } = useMemo(() => {
+    const shape: BodyShape = { sex, fat: (value - leanNow) / m2, lean: leanNow / m2 };
+    return { path: bodyPath(shape), muscles: muscleLines(shape) };
+  }, [sex, value, leanNow, m2]);
   const goalPath = useMemo(
-    () => (goal === undefined ? null : bodyPath({ sex, bmi: bmiOf(goal, heightCm) })),
-    [sex, goal, heightCm],
+    () => (goal === undefined ? null : bodyPath({ sex, fat: (goal - goalLean) / m2, lean: goalLean / m2 })),
+    [sex, goal, goalLean, m2],
   );
   const share = goal !== undefined && start !== null && kg !== null ? goalShare(start, value, goal) : null;
   const level = BODY_HEIGHT * (1 - (share ?? 0));
@@ -62,6 +72,9 @@ export function BodyHero({ sex = 'male', heightCm = DEFAULT_HEIGHT, kg, start, g
               <g clipPath={`url(#${clip})`}>
                 <path className="fl-body__wave" d={`M-140 ${level}q30 -9 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0V${BODY_HEIGHT + 10}H-140z`} fill="#ffb224" />
               </g>
+            )}
+            {muscles.strength > 0 && (
+              <path d={muscles.path} fill="none" stroke="#8f5a2c" strokeWidth="2.6" strokeLinecap="round" opacity={0.55 * muscles.strength} />
             )}
             {goalPath && <path d={goalPath} fill="none" stroke="#0b5c3b" strokeWidth="2.5" strokeDasharray="2 7" strokeLinecap="round" />}
           </svg>
