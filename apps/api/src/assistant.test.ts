@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApp } from './app.ts';
+import { MemoryRunStore, createAiRuns, type AiJob } from '@onlytools/ai-chat/server';
+import { announceAnswer } from './answer-push.ts';
+import { createFoodLog } from './app.ts';
 import { TOOLS, claimsChange, languageOf, onlyRemoves, wrongLanguage } from './assistant.ts';
 import type { BedrockRuntimeClient, ContentBlock } from '@aws-sdk/client-bedrock-runtime';
 import { BedrockChatModel, fromBedrock } from './chat-model.ts';
@@ -17,7 +19,9 @@ class FakeModel implements ChatModel {
     this.seen.push({ ...r, messages: structuredClone(r.messages) });
     const step = this.script.shift();
     if (!step) throw new Error('model is down');
-    return step(r);
+    const blocks = step(r);
+    for (const b of blocks) if (b.type === 'text') r.onText?.(b.text);
+    return blocks;
   }
 }
 const say = (text: string) => (): ChatBlock[] => [{ type: 'text', text }];
@@ -33,10 +37,15 @@ const FILLET = { name: 'Філе з овочами', grams: '200', kcal: '110', 
 function setup() {
   const repo = new MemoryRepository();
   const model = new FakeModel();
-  const app = createApp({
+  let asked = 0;
+  const jobs: AiJob[] = [];
+  const runs = createAiRuns({ store: new MemoryRunStore(), dispatch: async (job) => void jobs.push(job), flushMs: 1 });
+  const { app, answer } = createFoodLog({
+    runs,
     repo,
     off: { search: async () => [], byBarcode: async () => null },
-    clock: () => new Date(NOW),
+    // Messages are ordered by time, so every question comes a moment later.
+    clock: () => new Date(Date.parse(NOW) + asked * 10),
     identify: () => ({ sub: UID, email: 'a@x.io', groups: ['foodlog-user'] }),
     paymentsEnabled: false,
     assistant: model,
@@ -50,9 +59,21 @@ function setup() {
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null };
   };
-  const ask = (text: string) =>
-    call('POST', '/assistant/messages', { text, date: '2026-12-29', time: '13:30', language: 'uk' });
-  return { repo, model, call, ask };
+  const post = (text: string, requestId?: string) => {
+    asked += 1;
+    return call('POST', '/assistant/messages', { text, date: '2026-12-29', time: '13:30', language: 'uk', ...(requestId ? { requestId } : {}) });
+  };
+  const work = () => answer(jobs.at(-1) as AiJob);
+  const run = async () => (await call('GET', '/assistant/run')).body.run;
+  /** Asks and waits for the background answer; the body is the two newest messages of the chat. */
+  const ask = async (text: string) => {
+    const res = await post(text);
+    if (res.status !== 202) return res;
+    await work();
+    const { messages } = (await call('GET', '/assistant/messages')).body;
+    return { status: res.status, body: { messages: messages.slice(-2) } };
+  };
+  return { repo, model, call, ask, post, work, run, jobs };
 }
 
 describe('assistant', () => {
@@ -60,7 +81,7 @@ describe('assistant', () => {
     const { model, ask, call } = setup();
     model.script = [use('log_food', { items: [RICE, FILLET], date: null }), say('Записав **рис** і філе.')];
     const res = await ask('я щойно поїв 200 грам рису і 200 грам філе з овочами');
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(202);
     expect(res.body.messages[1]).toMatchObject({
       role: 'assistant',
       text: 'Записав рис і філе.',
@@ -205,15 +226,88 @@ describe('assistant', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     model.script = [use('log_food', { items: [RICE] })];
     const res = await ask('рис');
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(202);
     expect(res.body.messages[1]).toMatchObject({ text: 'Готово, записано.', actions: [{ kind: 'food_added' }] });
   });
 
-  it('answers 503 and keeps the chat clean when the model is down', async () => {
-    const { ask, call } = setup();
+  it('keeps the question when the model is down, and answers it on a retry', async () => {
+    const { model, ask, call, run, work } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect((await ask('привіт')).status).toBe(503);
-    expect((await call('GET', '/assistant/messages')).body.messages).toEqual([]);
+    await ask('привіт');
+    expect(await run()).toMatchObject({ status: 'failed', canRetry: true });
+    model.script = [say('Привіт!')];
+    expect((await call('POST', '/assistant/run/retry')).status).toBe(202);
+    await work();
+    const { messages } = (await call('GET', '/assistant/messages')).body;
+    expect(messages.map((m: { text: string }) => m.text)).toEqual(['привіт', 'Привіт!']);
+    expect((model.seen.at(-1) as ChatRequest).messages).toHaveLength(1);
+    expect((await call('POST', '/assistant/run/retry')).status).toBe(409);
+  });
+
+  it('answers in the background, one question at a time, and a repeated request once', async () => {
+    const { model, call, post, work, run, jobs } = setup();
+    model.script = [say('Привіт!')];
+    const first = await post('привіт', 'request-1');
+    expect(first).toMatchObject({ status: 202, body: { messages: [{ text: 'привіт' }], run: { status: 'queued' } } });
+    expect((await post('привіт', 'request-1')).body.run.id).toBe(first.body.run.id);
+    expect((await post('ще', 'request-2')).status).toBe(409);
+    expect((await call('DELETE', '/assistant/messages')).status).toBe(409);
+    expect(jobs).toHaveLength(1);
+    expect((await call('GET', '/assistant/messages')).body.messages).toHaveLength(1);
+    await work();
+    expect(await run()).toMatchObject({ status: 'done', text: 'Привіт!' });
+    expect((await call('GET', '/assistant/messages')).body.messages).toHaveLength(2);
+  });
+
+  it('never shows a claim live before something is really recorded', async () => {
+    const { model, post, work, run } = setup();
+    const shown: string[] = [];
+    const look = (blocks: ChatBlock[]) => async (r: ChatRequest) => {
+      for (const b of blocks) if (b.type === 'text') r.onText?.(b.text);
+      await new Promise((done) => setTimeout(done, 20));
+      shown.push((await run()).text);
+      return blocks;
+    };
+    const steps = [look([{ type: 'text', text: 'Записав рис!' }]), look(use('log_food', { items: [RICE] })()), look([{ type: 'text', text: 'Записав рис.' }])];
+    model.reply = async (r) => (steps.shift() as (typeof steps)[number])(r);
+    await post('рис');
+    await work();
+    expect(shown).toEqual(['', '', 'Записав рис.']);
+    expect(await run()).toMatchObject({ text: 'Записав рис.', items: [{ kind: 'food_added', name: RICE.name }] });
+  });
+
+  it('keeps what was said and done when the person stops the answer', async () => {
+    const { model, call, post, work } = setup();
+    const steps = [
+      async () => use('log_food', { items: [RICE] })(),
+      async (r: ChatRequest) => {
+        r.onText?.('Рис записано, а ще');
+        await call('POST', '/assistant/run/stop');
+        return new Promise<ChatBlock[]>((_, reject) => r.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+      },
+    ];
+    model.reply = (r) => (steps.shift() as (typeof steps)[number])(r);
+    await post('рис');
+    await work();
+    const { messages } = (await call('GET', '/assistant/messages')).body;
+    expect(messages[1]).toMatchObject({ text: 'Рис записано, а ще', actions: [{ kind: 'food_added' }] });
+  });
+
+  it('pushes a waiting answer to the person’s own devices only', async () => {
+    const { repo } = setup();
+    const device = (uid: string) => ({
+      uid, endpoint: `https://push.test/${uid}`, keys: { p256dh: 'a', auth: 'b' }, timeZone: 'Europe/Kyiv', locale: 'uk' as const, updatedAt: NOW,
+    });
+    await repo.putPushDevice(device(UID), 9e9);
+    await repo.putPushDevice(device('other'), 9e9);
+    const send = vi.fn(async () => 'gone' as const);
+    await announceAnswer({ repo, sender: { send }, now: new Date(NOW) }, { owner: UID, text: `Рис\n${'о'.repeat(200)}` });
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: UID }),
+      { title: 'Помічник відповів', body: expect.stringMatching(/^Рис о+…$/), url: '/chat' },
+    );
+    expect(await repo.listPushDevices(0)).toHaveLength(1);
   });
 
   it('limits messages per day apart from photo scans', async () => {

@@ -3,7 +3,8 @@
 // Run: node apps/api/src/dev-server.ts (Node ≥ 22.18 strips the types), then `pnpm --filter @foodlog/web dev`.
 import { createServer } from 'node:http';
 import webpush from 'web-push';
-import { createApp } from './app.ts';
+import { MemoryRunStore, createAiRuns } from '@onlytools/ai-chat/server';
+import { createFoodLog } from './app.ts';
 import { BedrockChatModel } from './chat-model.ts';
 import { MemoryRepository } from './memory-repo.ts';
 import { BedrockLabelReader } from './label-reader.ts';
@@ -35,7 +36,10 @@ const photos = new DevPhotoStore();
 
 const pushKeys = webpush.generateVAPIDKeys();
 
-const app = createApp({
+const runs = createAiRuns({ store: new MemoryRunStore(), dispatch: async (job) => void answer(job) });
+
+const { app, answer } = createFoodLog({
+  runs,
   pushKey: async () => pushKeys.publicKey,
   photos,
   repo: new MemoryRepository(),

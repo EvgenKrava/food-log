@@ -1,6 +1,11 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetParameterCommand, ParameterNotFound, SSMClient } from '@aws-sdk/client-ssm';
+import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DynamoRunStore, createAiRuns, isAiJob, type AiJob } from '@onlytools/ai-chat/server';
 import { handle } from 'hono/aws-lambda';
-import { createApp } from './app.ts';
+import { announceAnswer } from './answer-push.ts';
+import { createFoodLog } from './app.ts';
 import { BedrockChatModel } from './chat-model.ts';
 import { DynamoRepository } from './dynamo-repo.ts';
 import { GoogleHealth, parseGoogleHealthKeys, type GoogleHealthKeys } from './google-health.ts';
@@ -56,8 +61,31 @@ const healthKeys = () =>
 
 const repo = new DynamoRepository(table);
 
-const app = createApp({
+const sender = new WebPushSender(pushKeys, publicUrl ?? 'https://foodlog.onlytools.click');
+
+const lambda = new LambdaClient({});
+const runs = createAiRuns({
+  store: new DynamoRunStore({
+    client: DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } }),
+    table,
+    key: ({ owner, channel }) => ({ pk: `USER#${owner}`, sk: `AIRUN#${channel}` }),
+  }),
+  // This same function, called without waiting: it goes on when the page is closed.
+  dispatch: async (job) => {
+    await lambda.send(
+      new InvokeCommand({
+        FunctionName: process.env.AWS_LAMBDA_FUNCTION_NAME,
+        InvocationType: 'Event',
+        Payload: Buffer.from(JSON.stringify(job)),
+      }),
+    );
+  },
+  ...(pushKeysParam ? { onUnseen: (run) => announceAnswer({ repo, sender, now: new Date() }, run) } : {}),
+});
+
+const { app, answer } = createFoodLog({
   repo,
+  runs,
   ...(pushKeysParam ? { pushKey: async () => (await pushKeys()).publicKey } : {}),
   ...(healthParam ? { health: new GoogleHealth(healthKeys) } : {}),
   ...(publicUrl ? { publicUrl } : {}),
@@ -77,15 +105,11 @@ const app = createApp({
 
 const http = handle(app);
 
-/** API Gateway requests, plus the hourly EventBridge event that sends meal reminders. */
+/** API Gateway requests, the assistant's background answers, and the hourly EventBridge event that sends reminders. */
 export const handler = (
-  event: Parameters<typeof http>[0] | { job: 'reminders' },
+  event: Parameters<typeof http>[0] | AiJob | { job: 'reminders' },
   context: Parameters<typeof http>[1],
-) =>
-  'job' in event
-    ? runReminders({
-        repo,
-        sender: new WebPushSender(pushKeys, publicUrl ?? 'https://foodlog.onlytools.click'),
-        now: new Date(),
-      })
-    : http(event, context);
+) => {
+  if (isAiJob(event)) return answer(event);
+  return 'job' in event ? runReminders({ repo, sender, now: new Date() }) : http(event, context);
+};

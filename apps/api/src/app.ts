@@ -6,6 +6,9 @@ import {
   WeightNoteRequestSchema,
   type AssistantMessage,
   type AssistantMessagesResponse,
+  type AssistantAskResponse,
+  type AssistantRun,
+  type AssistantRunResponse,
   ActivityQuerySchema,
   HEALTH_SYNC_DAYS,
   HealthConnectRequestSchema,
@@ -88,6 +91,7 @@ import {
   summarizeDay,
   sumNutrients,
 } from '@foodlog/domain';
+import { AiBusyError, type AiJob, type AiRuns, type RunRef } from '@onlytools/ai-chat/server';
 import { askAssistant, noteWeight, type AssistantDeps } from './assistant.ts';
 import { DEFAULT_PLAN_LIMITS, UPGRADE_URL, limitsFor, type PlanLimits } from './plans.ts';
 import { ACCESS_GROUP, ADMIN_GROUP, claimsFrom, type AuthUser } from './auth.ts';
@@ -120,6 +124,8 @@ export type Deps = {
   scanLimits?: ScanLimits;
   /** Powers the assistant chat; its endpoints answer UPSTREAM_UNAVAILABLE without it. */
   assistant?: ChatModel;
+  /** Keeps the assistant answering in the background; required for the chat, like `assistant`. */
+  runs?: AiRuns;
   /** false while payments are paused: no Free/Plus limits beyond an abuse cap, and no upgrade offers. Default true. */
   paymentsEnabled?: boolean;
   /** Item photos; the photo endpoints answer UPSTREAM_UNAVAILABLE without it. */
@@ -263,7 +269,18 @@ function dishItem(d: StoredDish, uid: string, photos: PhotoUrls = NO_PHOTOS): Ca
   };
 }
 
-export function createApp(deps: Deps) {
+/** What the background worker needs to answer; stored with the run, so it holds no email. */
+type AssistantInput = {
+  req: z.output<typeof AssistantRequestSchema>;
+  groups: string[];
+  questionId: string;
+  asked: number;
+};
+
+export const createApp = (deps: Deps) => createFoodLog(deps).app;
+
+/** The HTTP API and the background worker that writes the assistant's answers. */
+export function createFoodLog(deps: Deps) {
   const { repo, off, clock } = deps;
   const identify = deps.identify ?? ((c: Context) => claimsFrom(c.env?.event));
   const nowIso = () => clock().toISOString();
@@ -1068,22 +1085,70 @@ export function createApp(deps: Deps) {
     return c.json(body);
   });
 
+  const chatOf = (uid: string): RunRef => ({ owner: uid, channel: 'chat' });
+  const aiRuns = () => deps.runs ?? fail('UPSTREAM_UNAVAILABLE', 'the assistant is not configured');
+
+  /** Saves the question and answers it in the background; the page follows GET /assistant/run. */
   app.post('/assistant/messages', async (c) => {
     const user = c.get('user');
-    const req = parse(AssistantRequestSchema, await c.req.json().catch(() => null));
-    const assistant = assistantDeps(user);
-    await consumeChat(user);
-    const history = await repo.listChat(user.sub, CHAT_REMEMBERED);
+    const { requestId, ...req } = parse(AssistantRequestSchema, await c.req.json().catch(() => null));
+    assistantDeps(user);
     const asked = clock().getTime();
-    const answer = await askAssistant(assistant, req, history);
-    // Saved together and only now: a question that got no answer is simply asked again.
     const question = chatMessage(asked, { role: 'user', text: req.text, actions: [] });
-    const reply = chatMessage(Math.max(clock().getTime(), asked + 1), { role: 'assistant', ...answer });
-    await saveChat(user.sub, question);
-    await saveChat(user.sub, reply);
-    const body: AssistantMessagesResponse = { messages: [question, reply] };
-    return c.json(body, 201);
+    const input: AssistantInput = { req, groups: user.groups, questionId: question.id, asked };
+    try {
+      const run = await aiRuns().start(chatOf(user.sub), {
+        input,
+        ...(requestId ? { requestId } : {}),
+        before: async () => {
+          await consumeChat(user);
+          await saveChat(user.sub, question);
+        },
+      });
+      const body: AssistantAskResponse = { messages: [question], run: run as AssistantRun };
+      return c.json(body, 202);
+    } catch (err) {
+      if (err instanceof AiBusyError) return fail('CONFLICT', err.message);
+      throw err;
+    }
   });
+
+  /** The answer being written now, or how the last one ended. */
+  app.get('/assistant/run', async (c) => {
+    const body: AssistantRunResponse = { run: (await aiRuns().current(chatOf(c.get('user').sub))) as AssistantRun | null };
+    return c.json(body);
+  });
+
+  app.post('/assistant/run/stop', async (c) => {
+    await aiRuns().stop(chatOf(c.get('user').sub));
+    return c.body(null, 204);
+  });
+
+  app.post('/assistant/run/retry', async (c) => {
+    const user = c.get('user');
+    const run = await aiRuns().retry(chatOf(user.sub), () => consumeChat(user));
+    if (!run) return fail('CONFLICT', 'there is nothing to ask again');
+    const body: AssistantRunResponse = { run: run as AssistantRun };
+    return c.json(body, 202);
+  });
+
+  /** The background side of POST /assistant/messages. */
+  const answer = (job: AiJob) =>
+    aiRuns().work<AssistantInput>(job, async (ctx) => {
+      const { req, groups, questionId, asked } = ctx.input;
+      const history = await repo.listChat(ctx.owner, CHAT_REMEMBERED + 1);
+      const reply = await askAssistant(
+        assistantDeps({ sub: ctx.owner, email: '', groups }),
+        req,
+        history.filter((m) => m.id !== questionId),
+        ctx,
+      );
+      return {
+        text: reply.text,
+        save: () =>
+          saveChat(ctx.owner, chatMessage(Math.max(clock().getTime(), asked + 1), { role: 'assistant', ...reply })),
+      };
+    });
 
   /** The assistant's reaction to a weight the person has just saved; it lands in the chat as well. */
   app.post('/assistant/weight', async (c) => {
@@ -1100,7 +1165,10 @@ export function createApp(deps: Deps) {
   });
 
   app.delete('/assistant/messages', async (c) => {
-    await repo.clearChat(c.get('user').sub);
+    const uid = c.get('user').sub;
+    if (await deps.runs?.busy(chatOf(uid))) return fail('CONFLICT', 'an answer is being written');
+    await deps.runs?.forget(chatOf(uid));
+    await repo.clearChat(uid);
     return c.body(null, 204);
   });
 
@@ -1219,5 +1287,5 @@ export function createApp(deps: Deps) {
     return c.body(null, 204);
   });
 
-  return app;
+  return { app, answer };
 }

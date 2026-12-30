@@ -75,12 +75,26 @@ data "aws_iam_policy_document" "api" {
   }
   # The assistant chat: exactly the chosen model, called directly or through its inference profile.
   statement {
-    actions = ["bedrock:InvokeModel"]
+    actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
     resources = [
       "arn:aws:bedrock:*::foundation-model/${replace(var.assistant_model, "/^(global|us|eu|apac)\\./", "")}",
       "arn:aws:bedrock:*:${local.account_id}:inference-profile/${var.assistant_model}",
     ]
   }
+}
+
+# The assistant answers in a background call of this same function.
+resource "aws_iam_role_policy" "api_self_invoke" {
+  name = "self-invoke"
+  role = aws_iam_role.api.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "lambda:InvokeFunction"
+      Resource = "arn:aws:lambda:${var.region}:${local.account_id}:function:${var.project}-api"
+    }]
+  })
 }
 
 resource "aws_iam_role_policy" "api" {
@@ -96,8 +110,8 @@ resource "aws_lambda_function" "api" {
   architectures    = ["arm64"]
   filename         = data.archive_file.api.output_path
   source_code_hash = data.archive_file.api.output_base64sha256
-  # A label scan or the assistant waits on the model; API Gateway caps the request at 30 s.
-  timeout     = 28
+  # Background answers of the assistant take up to 100 s. API Gateway still caps a request at 30 s.
+  timeout     = 120
   memory_size = 512
   environment {
     variables = {

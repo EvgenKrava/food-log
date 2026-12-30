@@ -1,3 +1,4 @@
+import type { AiRunView } from '@onlytools/ai-chat';
 import { z } from 'zod';
 import { IsoDateSchema, IsoDateTimeSchema, MealSchema, UlidSchema } from './common.ts';
 import { NutrientsSchema } from './nutrients.ts';
@@ -12,6 +13,8 @@ export const AssistantRequestSchema = z.object({
   text: z.string().trim().min(1).max(ASSISTANT_TEXT_MAX),
   date: IsoDateSchema,
   time: LocalTimeSchema,
+  /** Chosen by the page, so a question sent twice over a bad connection is asked once. */
+  requestId: z.string().min(8).max(64).optional(),
   language: LocaleSchema.default('uk'),
 });
 export type AssistantRequest = z.input<typeof AssistantRequestSchema>;
@@ -51,3 +54,8 @@ export const AssistantMessagesResponseSchema = z.object({
   messages: z.array(AssistantMessageSchema),
 });
 export type AssistantMessagesResponse = z.infer<typeof AssistantMessagesResponseSchema>;
+
+/** An answer in the making; `items` are the changes already made. */
+export type AssistantRun = AiRunView<AssistantAction>;
+export type AssistantRunResponse = { run: AssistantRun | null };
+export type AssistantAskResponse = AssistantMessagesResponse & { run: AssistantRun };

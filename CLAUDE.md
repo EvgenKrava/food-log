@@ -40,6 +40,10 @@ devices whose local time is 9, 14 or 19 unless that meal is already logged today
 The assistant chat (`apps/api/src/assistant.ts`) runs on the Bedrock model in the Terraform variable
 `assistant_model` through Converse, so switching the model needs no code. It only acts through its tools, which
 work on the caller's own diary; the numbers in the reaction to a new weight come from `weight-note.ts`, not the model.
+Streaming, background answers, Stop, retry and the live answer on the page come from the shared module
+`@onlytools/ai-chat` (only-tools-core `packages/ai-chat`, installed by its release branch): change them there, not here.
+A question starts a run, the same Lambda invoked asynchronously writes the answer, the page polls
+`/assistant/run`, and a push goes out if nobody saw the answer (`answer-push.ts`).
 
 Burned calories from Google Health: the person connects on the burned-calories page (`/health` is the return
 address at Google), the API keeps a sealed refresh token under `USER#<uid>` / `HEALTH` and `POST /health/sync`
