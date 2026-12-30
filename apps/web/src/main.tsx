@@ -1,10 +1,11 @@
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AuthProvider } from 'react-oidc-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { oidcConfig } from './auth';
 import { App } from './App';
 import { I18nProvider, useI18n } from './i18n';
+import { releaseSplash } from './Splash';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -13,6 +14,7 @@ const queryClient = new QueryClient({
 
 // A locale change remounts the app so every plain tr() call re-renders.
 function LocalizedApp() {
+  useLayoutEffect(releaseSplash, []);
   return <App key={useI18n().locale} />;
 }
 
