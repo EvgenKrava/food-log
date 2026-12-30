@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyPath, muscleLines, type BodyShape } from './body';
+import { drawBody, type BodyShape } from './body';
 import { compositionAt, fatPctOf, leanAt, leanAtGoal, usualFatPct, type Person } from './composition';
 import { dayNumber } from './progress';
 
@@ -37,17 +37,35 @@ describe('body composition', () => {
 describe('silhouette', () => {
   const shape = (fatPct: number, bmi = 27): BodyShape => ({ sex: 'male', fat: (bmi * fatPct) / 100, lean: bmi * (1 - fatPct / 100) });
 
-  it('is a closed path without broken numbers', () => {
-    for (const pct of [4, 20, 60]) expect(bodyPath(shape(pct))).toMatch(/^M[^NIa-z]+Z$/);
+  it('has no broken numbers and closed outlines', () => {
+    for (const sex of ['male', 'female'] as const) {
+      for (const pct of [4, 20, 60]) {
+        const body = drawBody({ ...shape(pct), sex });
+        expect(body.outline).toMatch(/^M[^NIa-z]+Z$/);
+        expect(body.details + body.muscles).not.toMatch(/NaN|Infinity/);
+      }
+    }
+  });
+  it('keeps the arms clear of the body at any fat and muscle', () => {
+    // Points at the height of the elbow: outside of the arm, inside of the arm, waist.
+    const across = (path: string) =>
+      [...path.matchAll(/ (\d+\.\d) (\d+\.\d)(?=[CZ])/g)].filter((m) => Math.abs(Number(m[2]) - 167) <= 3).map((m) => Number(m[1])).filter((x) => x > 110).sort((a, b) => b - a);
+    for (const fat of [1, 6, 14, 24]) {
+      for (const lean of [14, 19, 26]) {
+        const [outer = 0, inner = 0, waist = 0] = across(drawBody({ sex: 'male', fat, lean }).outline);
+        expect(outer - inner).toBeGreaterThan(6);
+        expect(inner - waist).toBeGreaterThan(2);
+      }
+    }
   });
   it('differs for the same weight with other muscle', () => {
-    expect(bodyPath(shape(12))).not.toBe(bodyPath(shape(32)));
+    expect(drawBody(shape(12)).outline).not.toBe(drawBody(shape(32)).outline);
   });
   it('stops growing past the extremes', () => {
-    expect(bodyPath({ sex: 'female', fat: 30, lean: 30 })).toBe(bodyPath({ sex: 'female', fat: 50, lean: 40 }));
+    expect(drawBody({ sex: 'female', fat: 30, lean: 30 }).outline).toBe(drawBody({ sex: 'female', fat: 50, lean: 40 }).outline);
   });
   it('shows muscles only on a lean body', () => {
-    expect(muscleLines(shape(10)).strength).toBe(1);
-    expect(muscleLines(shape(30)).strength).toBe(0);
+    expect(drawBody(shape(10)).definition).toBe(1);
+    expect(drawBody(shape(30)).definition).toBe(0);
   });
 });
