@@ -18,9 +18,14 @@ export const CreateDiaryEntryRequestSchema = z.object({
 export type CreateDiaryEntryRequest = z.infer<typeof CreateDiaryEntryRequestSchema>;
 
 export const UpdateDiaryEntryRequestSchema = z
-  .object({ meal: MealSchema.optional(), grams: GramsSchema.optional() })
-  .refine((v) => v.meal !== undefined || v.grams !== undefined, {
-    message: 'meal or grams is required',
+  .object({
+    meal: MealSchema.optional(),
+    grams: GramsSchema.optional(),
+    /** Another product or dish in place of the logged one. */
+    item: ItemRefSchema.optional(),
+  })
+  .refine((v) => v.meal !== undefined || v.grams !== undefined || v.item !== undefined, {
+    message: 'meal, grams or item is required',
   });
 export type UpdateDiaryEntryRequest = z.infer<typeof UpdateDiaryEntryRequestSchema>;
 

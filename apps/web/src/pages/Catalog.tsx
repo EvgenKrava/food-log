@@ -20,10 +20,18 @@ export function CatalogPage() {
     mutationFn: (v: { kind: CatalogKind; id: string; on: boolean }) => api.setPublished(v.kind, v.id, v.on),
     onSuccess: done,
   });
+  // Published items stay as the moderator saw them: the API refuses to change them.
+  const editAction = (kind: CatalogKind, item: { id: string; status: ModerationStatus }) =>
+    item.status !== 'approved' && (
+      <button type="button" className="ot-btn ot-btn--soft ot-btn--sm" onClick={() => navigate(`/${kind}/${item.id}`)}>
+        {tr('Змінити')}
+      </button>
+    );
   // What the author can do from each status (see the moderation rules in @foodlog/domain).
   const shareAction = (kind: CatalogKind, item: { id: string; status: ModerationStatus; rejectReason?: string }) => (
     <span className="fl-share">
       <StatusChip status={item.status} />
+      {editAction(kind, item)}
       {(item.status === 'private' || item.status === 'rejected') && (
         <button type="button" className="ot-btn ot-btn--soft ot-btn--sm" disabled={publish.isPending} onClick={() => publish.mutate({ kind, id: item.id, on: true })}>
           {item.status === 'rejected' ? tr('Надіслати знову') : tr('Поділитися')}

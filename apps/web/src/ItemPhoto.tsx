@@ -116,7 +116,7 @@ export function ItemPhoto({
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['search'] });
     void qc.invalidateQueries({ queryKey: ['myItems'] });
-    void qc.invalidateQueries({ queryKey: ['dish', id] });
+    void qc.invalidateQueries({ queryKey: [type, id] });
   };
   const upload = useMutation({
     mutationFn: (file: File) => api.setPhoto(type, id, file),

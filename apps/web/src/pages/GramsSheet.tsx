@@ -8,29 +8,31 @@ import { ErrorNote, MacroLine, Sheet, kcalText } from '../components';
 import { mealLabel } from '../format';
 import { ItemPhoto } from '../ItemPhoto';
 import { refreshDay } from '../streak';
+import type { AddTarget } from '../add-target';
 
 export type Pickable = { type?: 'product' | 'dish'; id: string; name: string; brand?: string; per100g: Nutrients; servingSizeG?: number; photoUrl?: string };
 
 export function GramsSheet({
   item,
-  date,
-  meal: initialMeal,
+  target: { date, meal: initialMeal, replace },
   onClose,
   onAdded,
 }: {
   item: Pickable;
-  date: string;
-  meal?: Meal | null;
+  target: AddTarget;
   onClose: () => void;
   onAdded: () => void;
 }) {
   const qc = useQueryClient();
   const [meal, setMeal] = useState<Meal>(initialMeal ?? defaultMealForHour(new Date().getHours()));
-  const [value, setValue] = useState(String(item.servingSizeG ?? 100));
+  const [value, setValue] = useState(String(replace?.grams ?? item.servingSizeG ?? 100));
   const g = Number(value.replace(',', '.'));
   const valid = Number.isFinite(g) && g > 0 && g <= 5000;
   const add = useMutation({
-    mutationFn: () => api.addEntry(date, { meal, item: item.type === 'dish' ? { type: 'dish', id: item.id } : { type: 'product', id: item.id }, grams: g }),
+    mutationFn: () => {
+      const body = { meal, item: { type: item.type ?? 'product', id: item.id }, grams: g };
+      return replace ? api.updateEntry(date, replace.id, body) : api.addEntry(date, body);
+    },
     onSuccess: async () => {
       await refreshDay(qc, date);
       void qc.invalidateQueries({ queryKey: ['search', ''] });
@@ -65,7 +67,7 @@ export function GramsSheet({
       </div>
       <ErrorNote error={add.error} />
       <button className="ot-btn ot-btn--block" disabled={!valid || add.isPending} onClick={() => add.mutate()}>
-        {add.isPending ? tr('Додаю…') : tr('Додати в «{meal}»', { meal: mealLabel(meal) })}
+        {replace ? (add.isPending ? tr('Зберігаю…') : tr('Замінити')) : add.isPending ? tr('Додаю…') : tr('Додати в «{meal}»', { meal: mealLabel(meal) })}
       </button>
     </Sheet>
   );
