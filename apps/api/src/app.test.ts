@@ -281,6 +281,54 @@ describe('diary', () => {
     expect((await call('GET', '/diary/2026-11-18')).body.entries).toHaveLength(0);
   });
 
+  it('swaps the product of an entry and keeps its place in the day', async () => {
+    const { call, as } = setup();
+    const { body: e } = await call('POST', '/diary/2026-11-18/entries', {
+      meal: 'lunch',
+      item: { type: 'product', id: `off-${BUCKWHEAT.barcode}` },
+      grams: 150,
+    });
+    const { body: p } = await call('POST', '/products', {
+      name: 'Рис',
+      brand: 'Жменька',
+      per100g: { kcal: 130, protein: 2.7, fat: 0.3, carbs: 28 },
+      publish: false,
+    });
+    const swapped = await call('PATCH', `/diary/2026-11-18/entries/${e.id}`, { item: { type: 'product', id: p.id } });
+    expect(swapped.body).toMatchObject({ id: e.id, createdAt: e.createdAt, meal: 'lunch', grams: 150, name: 'Рис · Жменька', item: { type: 'product', id: p.id } });
+    expect(swapped.body.nutrients.kcal).toBeCloseTo(195);
+    const day = (await call('GET', '/diary/2026-11-18')).body;
+    expect(day.entries).toHaveLength(1);
+    expect(day.totals.kcal).toBeCloseTo(195);
+
+    as(BOB);
+    const { body: other } = await call('POST', '/diary/2026-11-18/entries', {
+      meal: 'lunch',
+      item: { type: 'product', id: `off-${BUCKWHEAT.barcode}` },
+      grams: 100,
+    });
+    const refused = await call('PATCH', `/diary/2026-11-18/entries/${other.id}`, { item: { type: 'product', id: p.id } });
+    expect(refused.status).toBe(404);
+    expect((await call('GET', '/diary/2026-11-18')).body.totals.kcal).toBeCloseTo(340);
+  });
+
+  it('edits an own product and leaves logged entries as they were', async () => {
+    const { call, as } = setup();
+    const body = { name: 'Мій сирник', per100g: { kcal: 220, protein: 15, fat: 9, carbs: 20 } };
+    const { body: p } = await call('POST', '/products', { ...body, barcode: '4820000000017', publish: false });
+    const log = { meal: 'snack', item: { type: 'product', id: p.id }, grams: 100 };
+    await call('POST', '/diary/2026-11-18/entries', log);
+    const fixed = { name: 'Сирник домашній', per100g: { ...body.per100g, kcal: 240 } };
+    const put = await call('PUT', `/products/${p.id}`, fixed);
+    expect(put.body).toMatchObject({ id: p.id, ...fixed, status: 'private' });
+    expect(put.body.barcode).toBeUndefined();
+    await call('POST', '/diary/2026-11-18/entries', log);
+    const kcal = (await call('GET', '/diary/2026-11-18')).body.entries.map((e: { nutrients: { kcal: number } }) => e.nutrients.kcal);
+    expect(kcal.sort()).toEqual([220, 240]);
+    as(BOB);
+    expect((await call('PUT', `/products/${p.id}`, fixed)).status).toBe(404);
+  });
+
   it('does not let another user log a private product', async () => {
     const { call, as } = setup();
     const { body: p } = await call('POST', '/products', {

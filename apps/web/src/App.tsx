@@ -108,7 +108,7 @@ export function App() {
   if (path === '/add') page = <AddPage />;
   else if (path === '/chat') page = <AssistantPage />;
   else if (path === '/plate') page = <PlatePage />;
-  else if (path === '/products/new') page = <ProductFormPage />;
+  else if (path.startsWith('/products/')) page = <ProductFormPage />;
   else if (path === '/catalog') page = <CatalogPage />;
   else if (path.startsWith('/dishes/')) page = <DishBuilderPage />;
   else if (path === '/stats') page = <StatsPage />;

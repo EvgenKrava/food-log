@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, ImagePlus, X } from 'lucide-react';
 import {
   BarcodeSchema,
   CreateProductRequestSchema,
-  MealSchema,
   type DraftWarning,
   type Product,
   type ScanResponse,
@@ -17,6 +16,8 @@ import { ErrorNote, Header, ShareSwitch } from '../components';
 import { kcal as fmtKcal, localDate } from '../format';
 import { navigate, useLocation } from '../router';
 import { GramsSheet } from './GramsSheet';
+import { ItemPhoto } from '../ItemPhoto';
+import { readTarget, targetQuery } from '../add-target';
 
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')));
 const str = (v: number | undefined) => (v === undefined ? '' : String(v));
@@ -42,11 +43,14 @@ function scanErrorText(err: unknown): string {
   return tr('Сканування зараз недоступне. Введіть дані вручну.');
 }
 
+/** A new product at /products/new, an own one to edit at /products/<id>. */
 export function ProductFormPage() {
-  const { query } = useLocation();
+  const { path, query } = useLocation();
   const qc = useQueryClient();
-  const date = query.get('date');
-  const meal = MealSchema.safeParse(query.get('meal')).data ?? null;
+  const id = path === '/products/new' ? null : path.slice('/products/'.length);
+  const existing = useQuery({ queryKey: ['product', id], queryFn: () => api.product(id ?? ''), enabled: !!id, staleTime: 0 });
+  // Opened while logging food: the saved product goes straight into the diary.
+  const target = query.has('date') ? readTarget(query, localDate()) : null;
   const [f, setF] = useState({
     name: query.get('name') ?? '',
     brand: '',
@@ -57,6 +61,23 @@ export function ProductFormPage() {
     carbs: '',
     serving: '',
   });
+  // Filled once: a refetch must not wipe what is being typed.
+  const filled = useRef(false);
+  useEffect(() => {
+    const p = existing.data;
+    if (!p || filled.current) return;
+    filled.current = true;
+    setF({
+      name: p.name,
+      brand: p.brand ?? '',
+      barcode: p.barcode ?? '',
+      kcal: str(p.per100g.kcal),
+      protein: str(p.per100g.protein),
+      fat: str(p.per100g.fat),
+      carbs: str(p.per100g.carbs),
+      serving: str(p.servingSizeG),
+    });
+  }, [existing.data]);
   const [created, setCreated] = useState<Product | null>(null);
   const [warnings, setWarnings] = useState<DraftWarning[]>([]);
   const [share, setShare] = useState(false);
@@ -103,6 +124,7 @@ export function ProductFormPage() {
   const save = useMutation({
     mutationFn: async () => {
       if (!parsed.success) throw new Error(tr('Перевірте поля'));
+      if (id) return api.updateProduct(id, parsed.data);
       const p = await api.createProduct(parsed.data);
       if (!itemPhoto) return p;
       // The product is saved either way; a failed photo can be added again from the product.
@@ -112,7 +134,8 @@ export function ProductFormPage() {
     onSuccess: (p) => {
       void qc.invalidateQueries({ queryKey: ['myItems'] });
       void qc.invalidateQueries({ queryKey: ['search'] });
-      if (date) setCreated(p);
+      if (id) qc.setQueryData(['product', id], p);
+      if (target) setCreated(p);
       else navigate('/catalog');
     },
   });
@@ -123,11 +146,11 @@ export function ProductFormPage() {
       <input className="ot-input ot-num" value={f[k]} onChange={set(k)} inputMode={opts.decimal ? 'decimal' : undefined} placeholder={opts.placeholder} />
     </label>
   );
-  const back = () => (date ? navigate(`/add?date=${date}${meal ? `&meal=${meal}` : ''}`) : navigate('/catalog'));
+  const back = () => navigate(target ? `/add?${targetQuery(target)}` : '/catalog');
 
   return (
     <>
-      <Header title={tr('Новий продукт')} left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={back}><ArrowLeft className="ot-icon" /></button>} />
+      <Header title={id ? tr('Змінити продукт') : tr('Новий продукт')} left={<button className="ot-btn ot-btn--ghost ot-btn--icon" aria-label={tr('Назад')} onClick={back}><ArrowLeft className="ot-icon" /></button>} />
       <form className="ot-content ot-content--narrow" onSubmit={(e) => { e.preventDefault(); if (parsed.success) save.mutate(); }}>
         <div className="ot-card">
           <button type="button" className="ot-btn ot-btn--soft ot-btn--block" disabled={scan.isPending} onClick={() => photoInput.current?.click()}>
@@ -182,45 +205,56 @@ export function ProductFormPage() {
           )}
           {field('serving', tr('Порція, г (необовʼязково)'), { decimal: true })}
         </div>
-        <div className="ot-card">
-          <span className="ot-label">{tr('Фото (необовʼязково)')}</span>
-          <input
-            ref={itemPhotoInput}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) setItemPhoto({ file, preview: URL.createObjectURL(file) });
-            }}
-          />
-          {itemPhoto ? (
-            <div className="fl-photo">
-              <span className="fl-photo__img"><img src={itemPhoto.preview} alt={f.name} /></span>
-              <button type="button" className="ot-btn ot-btn--ghost ot-btn--sm self-start" onClick={() => setItemPhoto(null)}>
-                <X className="ot-icon" />
-                {tr('Прибрати фото')}
+        {id ? existing.data && (
+          <div className="ot-card">
+            <span className="ot-label">{tr('Фото (необовʼязково)')}</span>
+            <ItemPhoto type="product" id={id} name={existing.data.name} url={existing.data.photoUrl} />
+          </div>
+        ) : (
+          <div className="ot-card">
+            <span className="ot-label">{tr('Фото (необовʼязково)')}</span>
+            <input
+              ref={itemPhotoInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) setItemPhoto({ file, preview: URL.createObjectURL(file) });
+              }}
+            />
+            {itemPhoto ? (
+              <div className="fl-photo">
+                <span className="fl-photo__img"><img src={itemPhoto.preview} alt={f.name} /></span>
+                <button type="button" className="ot-btn ot-btn--ghost ot-btn--sm self-start" onClick={() => setItemPhoto(null)}>
+                  <X className="ot-icon" />
+                  {tr('Прибрати фото')}
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="ot-btn ot-btn--soft ot-btn--sm self-start" onClick={() => itemPhotoInput.current?.click()}>
+                <ImagePlus className="ot-icon" />
+                {tr('Додати фото')}
               </button>
-            </div>
-          ) : (
-            <button type="button" className="ot-btn ot-btn--soft ot-btn--sm self-start" onClick={() => itemPhotoInput.current?.click()}>
-              <ImagePlus className="ot-icon" />
-              {tr('Додати фото')}
-            </button>
-          )}
-          <span className="ot-hint">{tr('Наприклад, одне печиво на вагах: наступного разу одразу видно, скільки грамів записати.')}</span>
-        </div>
-        <div className="ot-card">
-          <ShareSwitch checked={share} onChange={setShare} />
-        </div>
-        <ErrorNote error={save.error} />
-        <button className="ot-btn ot-btn--block" type="submit" disabled={!parsed.success || save.isPending}>
+            )}
+            <span className="ot-hint">{tr('Наприклад, одне печиво на вагах: наступного разу одразу видно, скільки грамів записати.')}</span>
+          </div>
+        )}
+        {id ? (
+          <p className="ot-hint px-1">{tr('Записи в щоденнику, зроблені раніше, залишаться з попередніми цифрами.')}</p>
+        ) : (
+          <div className="ot-card">
+            <ShareSwitch checked={share} onChange={setShare} />
+          </div>
+        )}
+        <ErrorNote error={save.error ?? existing.error} />
+        <button className="ot-btn ot-btn--block" type="submit" disabled={!parsed.success || save.isPending || (!!id && !existing.data)}>
           {save.isPending ? tr('Зберігаю…') : tr('Зберегти')}
         </button>
       </form>
-      {created && date && (
-        <GramsSheet item={created} date={date} meal={meal} onClose={() => navigate(`/add?date=${date}${meal ? `&meal=${meal}` : ''}`)} onAdded={() => navigate(date === localDate() ? '/' : `/?date=${date}`)} />
+      {created && target && (
+        <GramsSheet item={created} target={target} onClose={back} onAdded={() => navigate(target.date === localDate() ? '/' : `/?date=${target.date}`)} />
       )}
     </>
   );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Apple, ChevronLeft, ChevronRight, Coffee, MessageCircle, Plus, Soup, Target, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { Apple, ChevronLeft, ChevronRight, Coffee, MessageCircle, Plus, Replace, Soup, Target, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { MEALS, type DiaryDay, type DiaryEntry, type Meal, type Nutrients, type Targets } from '@foodlog/contracts';
 import { tr } from '../i18n';
 import { api } from '../api';
@@ -14,6 +14,7 @@ import { BurnedCard } from '../BurnedCard';
 import { MACROS } from '../macros';
 import { StreakFlame } from '../StreakFlame';
 import { refreshDay } from '../streak';
+import { targetQuery } from '../add-target';
 
 export function TodayPage() {
   const { query } = useLocation();
@@ -172,8 +173,13 @@ function EditEntrySheet({ entry, onClose }: { entry: DiaryEntry; onClose: () => 
   };
   const save = useMutation({ mutationFn: () => api.updateEntry(entry.date, entry.id, { grams: g, meal }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => api.deleteEntry(entry.date, entry.id), onSuccess: done });
+  const swap = `/add?${targetQuery({ date: entry.date, meal, replace: { id: entry.id, grams: valid ? g : entry.grams } })}`;
   return (
     <Sheet title={entry.name} onClose={onClose}>
+      <button type="button" className="ot-btn ot-btn--soft ot-btn--sm self-start" onClick={() => navigate(swap)}>
+        <Replace className="ot-icon" />
+        {tr('Замінити продукт')}
+      </button>
       <label className="ot-field">
         <span className="ot-label">{tr('Грами')}</span>
         <input className="ot-input ot-num" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />

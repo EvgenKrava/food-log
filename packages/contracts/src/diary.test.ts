@@ -37,6 +37,10 @@ describe('UpdateDiaryEntryRequestSchema', () => {
   it('accepts a grams-only change', () => {
     expect(UpdateDiaryEntryRequestSchema.safeParse({ grams: 80 }).success).toBe(true);
   });
+
+  it('accepts another product on its own', () => {
+    expect(UpdateDiaryEntryRequestSchema.safeParse({ item: { type: 'product', id: 'off-4820000000013' } }).success).toBe(true);
+  });
 });
 
 describe('DiaryDaySchema', () => {

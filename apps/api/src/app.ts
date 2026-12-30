@@ -495,20 +495,25 @@ export function createApp(deps: Deps) {
     c.json(await dayView(c.get('user').sub, parse(IsoDateSchema, c.req.param('date')))),
   );
 
+  /** What an entry keeps of its product or dish: later changes to the product do not touch the diary. */
+  async function entrySource(uid: string, item: ItemRef): Promise<Pick<DiaryEntry, 'item' | 'name' | 'per100g'>> {
+    const source = item.type === 'dish' ? await resolveDish(item.id, uid) : await resolveProduct(item.id, uid);
+    const brand = 'brand' in source ? source.brand : undefined;
+    return {
+      item: { type: item.type, id: source.id } as ItemRef,
+      name: brand ? `${source.name} · ${brand}` : source.name,
+      per100g: source.per100g,
+    };
+  }
+
   async function addEntry(user: AuthUser, date: IsoDate, req: CreateDiaryEntryRequest): Promise<DiaryEntry> {
     const uid = user.sub;
-    const source =
-      req.item.type === 'dish'
-        ? await resolveDish(req.item.id, uid)
-        : await resolveProduct(req.item.id, uid);
-    const brand = 'brand' in source ? source.brand : undefined;
+    const source = await entrySource(uid, req.item);
     const entry: DiaryEntry = {
       id: ulid(clock().getTime()),
       date,
       meal: req.meal,
-      item: { type: req.item.type, id: source.id } as ItemRef,
-      name: brand ? `${source.name} · ${brand}` : source.name,
-      per100g: source.per100g,
+      ...source,
       grams: req.grams,
       nutrients: scaleNutrients(source.per100g, req.grams),
       createdAt: nowIso(),
@@ -532,11 +537,15 @@ export function createApp(deps: Deps) {
     const entry = await repo.getEntry(user.sub, date, id);
     if (!entry) return fail('NOT_FOUND', 'Entry not found');
     const grams = req.grams ?? entry.grams;
+    const source = req.item ? await entrySource(user.sub, req.item) : entry;
     const updated: DiaryEntry = {
       ...entry,
+      item: source.item,
+      name: source.name,
+      per100g: source.per100g,
       meal: req.meal ?? entry.meal,
       grams,
-      nutrients: scaleNutrients(entry.per100g, grams),
+      nutrients: scaleNutrients(source.per100g, grams),
     };
     await repo.putEntry(user.sub, updated, await expiresFor(user, date));
     return updated;
