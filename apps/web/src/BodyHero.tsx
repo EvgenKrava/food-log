@@ -2,9 +2,12 @@ import { useEffect, useId, useMemo } from 'react';
 import type { Sex } from '@foodlog/contracts';
 import { tr } from './i18n';
 import { grams } from './format';
-import { BODY_HEIGHT, BODY_WIDTH, bodyPath, muscleLines, type BodyShape } from './body';
+import { BODY_HEIGHT, BODY_WIDTH, drawBody } from './body';
 import { goalShare } from './progress';
 import { useTween } from './useTween';
+
+/** Darker towards the edge, [stroke width, opacity], so that the body looks round and not cut out of paper. */
+const ROUNDING = [[18, 0.1], [11, 0.12], [5, 0.14]] as const;
 
 type Props = {
   sex: Sex;
@@ -41,12 +44,9 @@ export function BodyHero({ sex, heightCm, kg, lean, start, startLean, goal, goal
     if (canReplay && !scrubbing) replay(start);
   }, [start === null]);
 
-  const { path, muscles } = useMemo(() => {
-    const shape: BodyShape = { sex, fat: (value - leanNow) / m2, lean: leanNow / m2 };
-    return { path: bodyPath(shape), muscles: muscleLines(shape) };
-  }, [sex, value, leanNow, m2]);
+  const body = useMemo(() => drawBody({ sex, fat: (value - leanNow) / m2, lean: leanNow / m2 }), [sex, value, leanNow, m2]);
   const goalPath = useMemo(
-    () => (goal === undefined ? null : bodyPath({ sex, fat: (goal - goalLean) / m2, lean: goalLean / m2 })),
+    () => (goal === undefined ? null : drawBody({ sex, fat: (goal - goalLean) / m2, lean: goalLean / m2 }).outline),
     [sex, goal, goalLean, m2],
   );
   const share = goal !== undefined && start !== null && kg !== null ? goalShare(start, value, goal) : null;
@@ -66,17 +66,21 @@ export function BodyHero({ sex, heightCm, kg, lean, start, startLean, goal, goal
         </div>
         <button className="fl-body" type="button" disabled={!canReplay} aria-label={tr('Показати шлях з початку')} onClick={() => start !== null && replay(start)}>
           <svg viewBox={`-20 0 ${BODY_WIDTH + 40} ${BODY_HEIGHT}`} aria-hidden="true">
-            <clipPath id={clip}><path d={path} /></clipPath>
-            <path d={path} fill="#fff8f1" />
+            <clipPath id={clip}><path d={body.outline} /></clipPath>
+            <path d={body.outline} fill="#fff3e6" />
             {share !== null && share > 0 && (
               <g clipPath={`url(#${clip})`}>
                 <path className="fl-body__wave" d={`M-140 ${level}q30 -9 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0V${BODY_HEIGHT + 10}H-140z`} fill="#ffb224" />
               </g>
             )}
-            {muscles.strength > 0 && (
-              <path d={muscles.path} fill="none" stroke="#8f5a2c" strokeWidth="2.6" strokeLinecap="round" opacity={0.55 * muscles.strength} />
-            )}
-            {goalPath && <path d={goalPath} fill="none" stroke="#0b5c3b" strokeWidth="2.5" strokeDasharray="2 7" strokeLinecap="round" />}
+            <g clipPath={`url(#${clip})`}>
+              {ROUNDING.map(([width, opacity]) => (
+                <path key={width} d={body.outline} fill="none" stroke="#b9784a" strokeWidth={width} opacity={opacity} />
+              ))}
+              <path d={body.details} fill="#8f5a2c" opacity="0.4" />
+              {body.definition > 0 && <path d={body.muscles} fill="#8f5a2c" opacity={0.55 * body.definition} />}
+            </g>
+            {goalPath && <path d={goalPath} fill="none" stroke="#0b5c3b" strokeWidth="2.2" strokeDasharray="1 6" strokeLinecap="round" />}
           </svg>
         </button>
       </div>
