@@ -1,8 +1,10 @@
 import { tr } from './i18n';
 import type {
   BurnedDay,
+  AssistantAskResponse,
   AssistantMessagesResponse,
   AssistantRequest,
+  AssistantRunResponse,
   WeightNoteRequest,
   ActivityResponse,
   HealthStatus,
@@ -134,7 +136,10 @@ export const api = {
   savePush: (body: PushSubscriptionRequest) => request<undefined>('PUT', '/push', body),
   deletePush: (endpoint: string) => request<undefined>('DELETE', '/push', { endpoint }),
   chat: () => request<AssistantMessagesResponse>('GET', '/assistant/messages'),
-  askAssistant: (body: AssistantRequest) => request<AssistantMessagesResponse>('POST', '/assistant/messages', body),
+  askAssistant: (body: AssistantRequest) => request<AssistantAskResponse>('POST', '/assistant/messages', body),
+  assistantRun: () => request<AssistantRunResponse>('GET', '/assistant/run'),
+  stopAssistant: () => request<undefined>('POST', '/assistant/run/stop'),
+  retryAssistant: () => request<AssistantRunResponse>('POST', '/assistant/run/retry'),
   weightNote: (body: WeightNoteRequest) => request<AssistantMessagesResponse>('POST', '/assistant/weight', body),
   clearChat: () => request<undefined>('DELETE', '/assistant/messages'),
   deleteMyData: () => request<undefined>('DELETE', '/me'),

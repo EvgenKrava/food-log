@@ -14,6 +14,7 @@
   "dependencies": {
     "@foodlog/contracts": "workspace:*",
     "@foodlog/domain": "workspace:*",
+    "@onlytools/ai-chat": "github:EvgenKrava/only-tools-core#ai-chat-v1.0.0",
     "@tanstack/react-query": "^5.103.0",
     "barcode-detector": "^3",
     "lucide-react": "^1.47.0",

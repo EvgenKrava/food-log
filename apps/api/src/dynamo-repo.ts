@@ -415,6 +415,8 @@ export class DynamoRepository implements Repository {
         KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)',
         ExpressionAttributeValues: { ':pk': userPk(uid), ':p': 'CHAT#' },
         ScanIndexForward: false,
+        // The page reads the chat right after an answer is saved.
+        ConsistentRead: true,
         Limit: limit,
       }),
     );

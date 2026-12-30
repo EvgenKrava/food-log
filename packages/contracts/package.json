@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@onlytools/ai-chat": "github:EvgenKrava/only-tools-core#ai-chat-v1.0.0",
     "zod": "^4.6.7"
   }
 }
